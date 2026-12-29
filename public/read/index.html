@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📖</text></svg>">
+<title>文章閱讀器</title>
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/line-seed-tw@6.0.1/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/line-seed-tw@6.0.1/700.css">
+<style>
+/* 標點取自 LINE Seed TW © 2025 LY Corporation，SIL Open Font License 1.1，https://openfontlicense.org */
+@font-face{font-family:'Reader Punct';font-weight:400;src:url(data:font/woff2;base64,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) format('woff2');unicode-range:U+3007,U+FF01,U+FF08-FF09,U+FF0B-FF0C,U+FF0E,U+FF1A-FF1B,U+FF1F}
+@font-face{font-family:'Reader Punct';font-weight:700;src:url(data:font/woff2;base64,d09GMk9UVE8AAAaMAA4AAAAACbgAAAY8AAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAADYpwG4FuHIEABmAOCABoATYCJAMgBAYFMgcgFyQYIBvDCFEEGwcAVB8E8PMwNmY3tte+2o6Lu46LRWPT4GmYrBAv8TX/v3dqdyRZbsZaxwG7WzvGEKFTAMYFpq8C/tFTOnvi/h/wT0iQt3ubaVXJQpMFNoIkpMqq6cZHIfnM3DlFFarLFKHpn1xoZSnVouie10hZf7hf6kUU6BGe8Im8fxm9KpwdDkcDjkjgDNERDsC2wM6IOfrvZ1AkMMZCf0nwuiNHjujRe3Brj5rBFSM076VYd+gR6zWX7mS6S9Ldsh6uiDhN/kNTRJ74MEI58PqQwWVv1dwROb9rPuoTTJO06I5ELYpmhUBlTDUnFDcPugFOdYfTuH8euXx4vKep7yWKSXpEl3zTl6zSeUKDJ5yiX98wGKZlrITNgaNsn3VtRk6DDAYAwQiWwCAhlE+BBqPM8TP+Y+msLxvJprKlbLuZvHSX6elUJeuZ5K3g9DaVMj1NVpGmWwr4o8BNC+qONfqKIp4pftIt0lcknkLe3z/35zSVZlNkqB5BVSKVuv1ISWHP9NJiPXjotF1iSQs7ovcv500U3mHCVvYJjdJWlT/RLQFWsZb6i34UITSWUAKk4CE0WnS5KNxGFeSD6AqST1RXiErhFR4PONCgvGu7zOlcT6FoWf+ghOcYv87fgZ/au/2fVe51rVjaFVHLt8qSnqqHXdgs+RHZblE2+e3kH/LOTiGba8/SFip2orp0pYQyFmj+zfupyBK97Wb6nt5keg11k2kIfW+leWJ+Dqf5NDeXi7k0P4OL+WJePjfTXxSdyfU1dKKU0y2epdeWzW8e5ajmpZtmfb4ZmSiOt/4HMMaCdI8Wc7IjL3TmUdWV+0lA23rNROCkmV4vCO8YYT0ZhugEBhUaQnXl4BYpVooMOYpUqNeqp/6GGmm8aWZbZKWNtjvlog9ZLJvG3pEUyStlSJXSiB2rpoFlXLalvbDUHVumlDzo9nG3yctdpuwAlYIYRVa1Aw6jadwUqY4s3dJZRDpVAUFk+coo9PXGlkW2r5oFBWS7TpZsEtrrBcyk5nETW8+hZNv2rSpF5+4ohr+I4iZjAn8ey00e7vIlcbcpjkdGc9P11r5XPWMeN2Ocaz7v+HkyF/Hs/7+p5NaM/XRuNq9g+VexiRqsL7L4xruGt+/Yn4R3sJ0ifQ9FgrDHVomgobRubb/TUys3d9AjUiehh/FkHv/w+PXTy/HLzWHZRDn3B49I5ltET0MiD3vxoZhn7QF5p16gWbdYqfenlPXbS9e2nWNAbV8JTYnqvJY0NKcI2xCRLfx24b/1z34kbK5FO1dysJ+qy62YowtZcvnLdsqi3nazlXpTVrvI616xUxuxt2+bpZmnxsOKVXNaarxCZN8SfgcC2jIkRXJr96Kl0qqoROPSbdEcGGNJv72krE+pt8NsFb1FGfnN695m9+bGYi9fEWlONM5Da6MphWyUPYT8DvJT9q1HZHPv2YnVQT01LlfMQpGuaCr3iqx20dthpqHWh/F8p37EkMqFmsx3/39kdPzyh0NEYQG3fq9i62Q25lvPDLf/dlcJWff/doXOnFcjbEOHjT0w9biAeos0w7o14/42WzpzMoMB4Kgwg1pV09QDMWPutAmUaE4bOV60hk4ai9qooaIzdMakDgoABAK0amcNOLDMTpgB+/W98DwBGzHPgSQruYcFVs4zKOArQH0/7aoMXSChjAFSJ/CUBMrS8TpWHU5ikiQ+1Fuaydzv1AKxnrxboFkYZIPiJOag4y+uCdpKcpToM8Q4SfXreD0wzyKGMxA+bADZEtRxfdBshoI3YO6uTsHyfjxclu9L78IASOukPgAa6So2CBnRTzMsGQEoDGSLa1X1lnJ4qjHgbkqgKw1TlrCvrUSSJr3qgIcMBkR6KEQAZBvCQznNVtDDZ2Epj0wrASaIxszBLSBld2HC2A//ETMwAHjhMR6AAZA4VJyeaa7Lms3rlsSmDQ4uetlFlh8BwD374A66K1D6r8oBhechI6RhEylLOnMsyjULEoNIJwHdTH6EEbGNHQg9W/GEukfkxT6WhvcBYNvYVqANggEwhJLBlCAAHsBZHk368qg02TRTqOxQM4zl4pPIAFID29DkMGYBe9GpScOUawFXqY8m779qsB3sMH6D4uPNlwe69/oyxsbgCAA=) format('woff2');unicode-range:U+3007,U+FF01,U+FF08-FF09,U+FF0B-FF0C,U+FF0E,U+FF1A-FF1B,U+FF1F}
+:root{color-scheme:light dark;--bg:#fff;--ink:#1f1f1f;--dim:#6e6e6e;--line:#e6e6e6;--mark:#ffeb8a;--fs:19px;--font:"Reader Punct","LINE Seed TW",system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}
+@media(prefers-color-scheme:dark){:root{--bg:#161616;--ink:#dcdcdc;--dim:#9a9a9a;--line:#333;--mark:#665a17}}
+html{background:var(--bg)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--font);overflow-x:clip}
+[hidden]{display:none!important}
+button,.btn{font:inherit;color:var(--dim);background:none;border:0;padding:0 10px;min-height:44px;min-width:44px;cursor:pointer;border-radius:6px}
+button:hover,.btn:hover{color:var(--ink)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+textarea{font:inherit;color:inherit;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;width:100%;padding:10px 0;resize:none;display:block}
+textarea:focus{outline:0;border-color:var(--ink)}
+::placeholder{color:var(--dim);opacity:1}
+.go{color:var(--ink);font-weight:700}
+
+#home{max-width:560px;margin:0 auto;padding:24vh 24px 60px}
+#home.over{outline:2px dashed var(--dim);outline-offset:-12px}
+#home h1{font:700 32px/1.2 var(--font);margin:0 0 28px}
+#src{max-height:40vh}
+.row{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+.row>:first-child{margin-left:-10px}.row>:last-child{margin-right:-10px}
+.btn{display:inline-flex;align-items:center}
+#file{position:absolute;opacity:0;width:1px;height:1px}
+#file:focus-visible+*{outline:2px solid var(--ink)}
+#msg{color:var(--dim);min-height:26px;margin:8px 0 0}
+#recent{list-style:none;margin:40px 0 0;padding:0}
+#recent button{width:100%;text-align:left;padding:10px 0;color:var(--ink);font-size:17px;border-radius:0}
+
+nav{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;justify-content:space-between;padding:4px 12px;font-size:15px}
+#toc{color:var(--ink)}
+@media(max-width:420px){nav{padding:4px}nav button{padding:0 7px}}
+main{position:relative;max-width:680px;margin:0 auto;padding:40px 24px 100px}
+article{font:400 var(--fs)/1.9 var(--font);text-align:justify;overflow-wrap:anywhere}
+article h1{font-size:1.75em;line-height:1.35;font-weight:700;margin:0 0 1.4em;text-align:left;text-wrap:balance}
+article h2,article h3{font-weight:700;line-height:1.5;margin:2.2em 0 .7em;text-align:left}
+article h2{font-size:1.25em}article h3{font-size:1.06em}
+article p{margin:0 0 1.25em}
+mark{background:var(--mark);color:inherit;cursor:pointer;padding:.1em 0}
+mark.n{text-decoration:underline dotted;text-underline-offset:.3em}
+.side{position:absolute;left:calc(100% + 16px);width:200px;font-size:14px;line-height:1.55;color:var(--dim);white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;padding:0;min-height:0;display:none}
+@media(min-width:1140px){.side{display:block}}
+
+#pop{position:absolute;z-index:3;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 20px #0002;padding:0 6px;font-size:15px}
+#pop.edit{width:min(300px,calc(100vw - 32px));padding:6px 14px 2px}
+#pop button{color:var(--ink)}
+#pop .row{margin-top:0}
+
+#talk{border-top:1px solid var(--line);margin-top:80px;padding-top:32px}
+#talk h2{font-size:17px;font-weight:700;margin:0 0 8px}
+#talk .hint,time{color:var(--dim);font-size:14px}
+#list{list-style:none;margin:24px 0 0;padding:0}
+#list li{padding:14px 0}
+#list p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+#list button{font-size:14px;min-height:32px}
+
+dialog{border:0;margin:0 0 0 auto;height:100dvh;max-height:none;width:min(360px,88vw);max-width:none;background:var(--bg);color:var(--ink);padding:16px 24px;box-shadow:0 0 40px #0003}
+dialog::backdrop{background:#0003}
+dialog header{display:flex;justify-content:space-between;align-items:center}
+dialog h2{font-size:17px;margin:0}
+#items button{display:block;width:100%;text-align:left;color:var(--ink);padding:12px 0;line-height:1.6}
+#items [aria-current]{font-weight:700}#foot .go{padding:0;margin-top:16px}.why{color:var(--dim);font-size:14px}
+#items .sub{padding-left:1.2em}
+#items small{display:block;font-size:15px;color:var(--dim);white-space:pre-wrap}
+#items q{quotes:none;box-shadow:inset 0 -.5em var(--mark)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<section id="home">
+  <h1>讀一篇文章</h1>
+  <textarea id="src" rows="1" aria-label="連結或文字" placeholder="貼上 Google Docs 連結或文字"></textarea>
+  <div class="row">
+    <label class="btn"><input id="file" type="file" accept=".pdf,.docx,.txt,.md"><span>選擇 PDF、Word 或文字檔</span></label>
+    <button id="open" class="go">閱讀</button>
+  </div>
+  <p id="msg" role="status"></p>
+  <ul id="recent"></ul>
+</section>
+
+<div id="read" hidden>
+  <nav id="bar">
+    <button id="back">返回</button>
+    <span><button id="toc">目錄</button><button id="notes">筆記</button><button id="share">分享</button><button id="minus" aria-label="縮小文字">A−</button><button id="plus" aria-label="放大文字">A＋</button></span>
+  </nav>
+  <main>
+    <article id="art"></article>
+    <div id="sides"></div>
+    <section id="talk">
+      <h2>留言</h2>
+      <textarea id="say" rows="1" maxlength="1000" aria-label="匿名留言" placeholder="寫下你的想法"></textarea>
+      <div class="row"><span class="hint" style="margin:0">匿名，不需登入</span><button id="send" class="go">送出</button></div>
+      <p id="oops" class="hint" role="status"></p>
+      <ul id="list"></ul>
+    </section>
+  </main>
+</div>
+
+<div id="pop" hidden></div>
+<dialog id="dlg" aria-labelledby="dt"><header><h2 id="dt"></h2><button id="shut">關閉</button></header><div id="items"></div><div id="foot"></div></dialog>
+
+<script>
+{
+const API='https://script.google.com/macros/s/AKfycbz-Gv3rmre9bXQqqJBjj7GZKCpQOrNFzjhNk1mAXgUdemTNA8pSPITQjQgOMMMBEFvfmA/exec';
+const Q=new URLSearchParams(location.search),qme=Q.get('me')||'';
+const BOOT={doc:(Q.get('doc')||Q.get('docId')||'').slice(0,100),me:/^[a-z0-9]{24}$/.test(qme)?qme:'',url:location.origin+location.pathname};
+const call=async(f,...a)=>{const r=await fetch(API,{method:'POST',body:JSON.stringify({f,a})}).then(r=>r.json());if(r.e)throw Error(r.e);return r.v};
+const newKey=()=>[...crypto.getRandomValues(new Uint8Array(24))].map(b=>(b%36).toString(36)).join('');
+const zh=(e,alt)=>/[\u4e00-\u9fff]/.test(e.message)?e.message:alt;
+const $=i=>document.getElementById(i);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('reader:'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('reader:'+k,JSON.stringify(v))}catch{}}};
+
+/* ---------- 分段 ---------- */
+const END=/[。！？!?….」』）)”"]$/;
+const NUM=/^(第[〇零一二三四五六七八九十百\d]+[章節篇部回課]|[壹貳參肆伍陸柒捌玖拾一二三四五六七八九十]+[、．.]|[(（][一二三四五六七八九十]+[)）])/;
+const isHead=t=>t.length<=32&&NUM.test(t)&&!/[。，；！？,;!?]$/.test(t);
+const level=t=>/^第.+?[章篇部課]/.test(t)||/^[壹貳參肆伍陸柒捌玖拾]/.test(t)?2:3;
+const width=t=>{let n=0;for(const c of t)n+=c.charCodeAt(0)>0x2e80?2:1;return n};
+const join=(a,b)=>{
+  if(!a)return b;
+  if(/[a-z]-$/.test(a)&&/^[a-z]/.test(b))return a.slice(0,-1)+b;
+  return a+(/[\x21-\x7e]$/.test(a)&&/^[\x21-\x7e]/.test(b)?' ':'')+b};
+
+// 過長的段落在句尾切開，不切在引號或括號裡
+function splitLong(t){
+  if(t.length<=420)return[t];
+  const out=[];let cur='',deep=0;
+  for(let i=0;i<t.length;i++){
+    const c=t[i];cur+=c;
+    if('「『（〔(“'.includes(c))deep++;
+    if('」』）〕)”'.includes(c))deep=Math.max(0,deep-1);
+    const left=t.length-i-1;
+    if(!deep&&cur.length>=180&&left>=80&&/[。！？」』）]/.test(c)&&/[。！？]/.test(cur.slice(-2))&&!/[」』）。！？]/.test(t[i+1])){out.push(cur);cur=''}
+  }
+  if(cur)out.push(cur);
+  return out}
+
+const lead=(b,i,bs)=>i&&b.k==='p'&&b.t.trim().length<=24&&!/^[・•\-]/.test(b.t)&&!/[。，；：！？、,;:!?.…」』）)]$/.test(b.t.trim())&&bs[i+1]?.k==='p'&&bs[i+1].t.length>=40;
+const finish=bs=>bs.map((b,i)=>lead(b,i,bs)?{k:'h3',t:b.t}:b).flatMap(b=>b.k==='p'?splitLong(b.t.trim()).map(t=>({k:'p',t})):[{k:b.k,t:b.t.trim()}]).filter(b=>b.t);
+
+// 沒有標題時，取第一個標題或短句，否則用檔名
+function titled(bs,name){
+  const f=bs[0];
+  if(f&&f.t.length<=40&&!/[。，；,;]$/.test(f.t))return{title:f.t,blocks:bs.slice(1)};
+  return{title:name||(f?f.t.slice(0,20)+'…':''),blocks:bs}}
+
+function fromText(raw,name){
+  const lines=raw.replace(/\r/g,'').split('\n'),full=lines.filter(l=>l.trim());
+  const ws=full.map(l=>width(l.trim())).sort((a,b)=>a-b),W=ws[Math.floor(ws.length*.9)]||0;
+  const wrapped=full.length>4&&W>=30&&W<=130&&ws.filter(w=>w>=W*.8).length/ws.length>=.4;
+  const bs=[];let gap=true,prev='';
+  lines.forEach((l,i)=>{
+    const t=l.trim();
+    if(!t){gap=true;return}
+    const md=t.match(/^(#{1,4})\s+(.+)/),last=bs[bs.length-1];
+    const alone=gap&&!(lines[i+1]||'').trim()&&t.length<=24&&!/[。，；：！？,;:!?.」』]$/.test(t);
+    const done=!prev||END.test(prev)||last.k!=='p';
+    if(md)bs.push({k:md[1].length<3?'h2':'h3',t:md[2]});
+    else if((isHead(t)||alone)&&(done||gap))bs.push({k:'h'+(isHead(t)?level(t):2),t});
+    else if(wrapped&&last&&last.k==='p'&&!/^(　|\s{2,})/.test(l)&&!(done&&(gap||width(prev)<W*.85)))last.t=join(last.t,t);
+    else bs.push({k:'p',t});
+    gap=false;prev=t});
+  return titled(finish(bs),name)}
+
+const loadJs=src=>new Promise((ok,no)=>{const s=el('script');s.src=src;s.onload=ok;s.onerror=()=>no(Error('讀取工具載入失敗，請檢查網路後再試'));document.head.append(s)});
+const mid=a=>[...a].sort((x,y)=>x-y)[a.length>>1]||0;
+
+async function fromPdf(buf,name){
+  const B='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  if(!window.pdfjsLib)await loadJs(B+'pdf.min.js');
+  pdfjsLib.GlobalWorkerOptions.workerSrc=B+'pdf.worker.min.js';
+  const pdf=await pdfjsLib.getDocument({data:buf,isEvalSupported:false,cMapUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/',cMapPacked:true}).promise,pages=[];
+  for(let n=1;n<=pdf.numPages;n++){
+    $('msg').textContent=`整理中 ${n} / ${pdf.numPages}`;
+    const tc=await(await pdf.getPage(n)).getTextContent(),L=[];let c=null;
+    for(const it of tc.items){
+      if(!it.str)continue;
+      const[, ,a,b,x,y]=it.transform,s=Math.hypot(a,b)||it.height||10,e=x+it.width;
+      if(c&&Math.abs(y-c.y)<s*.5&&x>=c.e-s){c.t+=(x-c.e>s*.25&&/[\x21-\x7e]$/.test(c.t)&&/^[\x21-\x7e]/.test(it.str)?' ':'')+it.str;c.e=Math.max(c.e,e);if(it.str.trim())c.s=Math.max(c.s,s)}
+      else if(it.str.trim())L.push(c={t:it.str,x,y,e,s})}
+    L.forEach(l=>l.t=l.t.trim());
+    pages.push(L)}
+  // 頁首、頁尾、頁碼
+  const key=l=>l.t.replace(/\d+/g,'#').replace(/\s/g,''),seen={};
+  const edge=L=>{const o=[...L].sort((a,b)=>b.y-a.y);return new Set([...o.slice(0,2),...o.slice(-2)])};
+  pages.forEach(L=>new Set([...edge(L)].map(key)).forEach(k=>seen[k]=(seen[k]||0)+1));
+  const body=pages.map(L=>{const E=edge(L);return L.filter(l=>!(E.has(l)&&(/^[-–—\s]*(第?\s*\d+\s*頁?|\d+\s*\/\s*\d+)[-–—\s]*$/.test(l.t)||pages.length>2&&seen[key(l)]>=pages.length*.5)))});
+  const all=body.flat();
+  if(all.reduce((n,l)=>n+l.t.length,0)<pdf.numPages*15)return fromScan(pdf,name);
+  const cnt={};all.forEach(l=>{const k=Math.round(l.s*2)/2;cnt[k]=(cnt[k]||0)+l.t.length});
+  const base=+Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0][0];
+  const top=Math.max(...(body.find(L=>L.length)||[]).map(l=>l.s));
+  const bs=[];let title='',prev=null;
+  for(const L of body){
+    const gaps=L.slice(1).map((l,i)=>L[i].y-l.y).filter(g=>g>0&&g<base*4),lead=mid(gaps)||base*1.6;
+    L.forEach((l,i)=>{
+      const peers=L.filter(m=>Math.abs(m.x-l.x)<base*3&&m.s<base*1.15);
+      l.left=Math.min(l.x,...peers.map(m=>m.x));l.short=l.e<Math.max(l.e,...peers.map(m=>m.e))-base*2;
+      l.in=l.x>l.left+base*.8;
+      const big=l.s>base*1.15,same=prev&&i>0,g=same?prev.y-l.y:0,last=bs[bs.length-1];
+      if(big){
+        if(!title&&l.s>=top*.98&&bs.length<3){title=l.t;prev=l;l.kind='t'}
+        else if(prev&&prev.kind==='t'&&l.s>=top*.98){title=join(title,l.t);l.kind='t'}
+        else if(prev&&prev.big===l.s&&g>0&&g<l.s*1.9)last.t=join(last.t,l.t);
+        else bs.push({k:l.s>base*1.35?'h2':'h3',t:l.t});
+        l.big=l.s}
+      else if(isHead(l.t)&&(!prev||prev.big||END.test(prev.t)||g>lead*1.3))bs.push({k:'h'+level(l.t),t:l.t}),l.big=1;
+      else if(!prev||prev.big||!last||g>lead*1.35||(l.in&&!prev.in)||(END.test(prev.t)&&prev.short))bs.push({k:'p',t:l.t});
+      else last.t=join(last.t,l.t);
+      prev=l})}
+  const out=finish(bs);
+  return title?{title,blocks:out}:titled(out,name)}
+
+// 沒有文字層的 PDF：每頁轉成圖片，交給 Google 辨識文字
+async function fromScan(pdf,name){
+  const N=pdf.numPages,out=[];let next=1,done=0;
+  if(N>40)throw Error('這份 PDF 是圖片，超過 40 頁無法辨識，請拆成幾份');
+  const tell=()=>$('msg').textContent=`這份 PDF 是圖片，正在辨識文字 ${done} / ${N}`;tell();
+  const work=async()=>{
+    while(next<=N){
+      const n=next++,page=await pdf.getPage(n),v=page.getViewport({scale:1}),view=page.getViewport({scale:Math.min(1700/v.width,2600/v.height)});
+      const c=el('canvas');c.width=view.width;c.height=view.height;
+      const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+      await page.render({canvasContext:x,viewport:view}).promise;
+      const b=c.toDataURL('image/jpeg',.8).split(',')[1];c.width=0;
+      out[n-1]=clean(await call('ocr',b));done++;tell()}};
+  await Promise.all([work(),work()]);
+  const bs=[];
+  for(const p of out){
+    // 有時一段是一行，有時照原本的版面斷行，逐頁判斷
+    const ws=p.map(width).sort((a,b)=>a-b),W=ws[Math.floor(ws.length*.9)]||0,flow=ws.at(-1)>140;
+    p.forEach((t,i)=>{
+      const last=bs[bs.length-1],prev=i?p[i-1]:'',w=width(prev),head=isHead(t);
+      const same=last&&last.k==='p'&&!head&&(i?!flow&&w>=W*.8&&!(END.test(prev)&&w<W*.975):last.t.length>25&&!END.test(last.t));
+      if(same)last.t=join(last.t,t);else bs.push({k:head?'h'+level(t):'p',t})})}
+  if(!bs.length)throw Error('這份 PDF 辨識不出文字');
+  return{...titled(finish(bs),name),ocr:true}}
+// 整理辨識結果：標點換成全形、去掉多餘空格、略過樂譜
+function clean(raw){
+  const H='\\u2e80-\\u9fff\\uff00-\\uffef「」『』“”…',full={',':'，',':':'：',';':'；','?':'？','!':'！','(':'（',')':'）'};
+  const gap=new RegExp(`([${H}])\\s+(?=[${H}])`,'g'),after=new RegExp(`([${H}])([,:;?!)(])`,'g'),before=new RegExp(`\\((?=[${H}])`,'g');
+  let L=raw.replace(/\ufeff/g,'').split(/\r?\n/).map(t=>t.trim()).filter(t=>t&&!/^_+$/.test(t)&&!/^[-–—\s]*\d{1,4}[-–—\s]*$/.test(t));
+  const note=t=>/^[\dA-Gm\s|.,·•:#b°о\-–—_/]+$/.test(t)||/^[A-G]\w?\s+\d\/\d/.test(t);
+  if(L.filter(note).length>=5){
+    const s=L.findIndex(note);let e=L.length;
+    while(e>s&&/[\u4e00-\u9fff，]{20,}/.test(L[e-1].replace(/\s/g,'')))e--;
+    L=[...L.slice(0,s),'（這裡是樂譜，請看原檔。）',...L.slice(e)]}
+  return L.map(t=>{
+    t=t.replace(/\.{3,}/g,'…').replace(after,(m,a,b)=>a+full[b]).replace(before,'（').replace(/[(（]([^()（）]*[一-鿿][^()（）]*)[)）]/g,'（$1）');
+    return t.length>40?t.replace(gap,'$1'):t}).map(t=>t.replace(/([，。：；？！）])\s+/g,'$1'))}
+
+async function fromDocx(buf,name){
+  if(!window.mammoth)await loadJs('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js');
+  const{value}=await mammoth.convertToHtml({arrayBuffer:buf},{styleMap:["p[style-name='Title'] => h1:fresh"]});
+  const d=new DOMParser().parseFromString(value,'text/html');
+  const bs=[...d.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li')].filter(e=>!e.querySelector('p,li')).map(e=>{
+    const t=e.textContent.trim(),h=/^H(\d)/.exec(e.tagName);
+    return{k:h?(h[1]<3?'h2':'h3'):isHead(t)?'h'+level(t):e.tagName==='P'&&t&&t.length<=32&&!/[。，；]$/.test(t)&&[...e.querySelectorAll('strong')].map(x=>x.textContent).join('').trim()===t?'h3':'p',t:(e.tagName==='LI'?'・':'')+t}});
+  const out=finish(bs);
+  if(!out.length)throw Error('這份文件沒有可讀的文字');
+  return titled(out,name)}
+
+// Google Docs 匯出的 HTML：粗體寫在 class 裡
+function fromGdoc(html,name){
+  const d=new DOMParser().parseFromString(html,'text/html');
+  const css=[...d.querySelectorAll('style')].map(x=>x.textContent).join('');
+  const bold=new Set([...css.matchAll(/\.(c\d+)\{([^}]*)\}/g)].filter(m=>/font-weight:\s*(700|bold)/.test(m[2])).map(m=>m[1]));
+  let title='';const bs=[];
+  for(const e of d.body.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li')){
+    if(e.querySelector('p,li'))continue;
+    e.querySelectorAll('br').forEach(b=>b.replaceWith('\n'));
+    e.querySelectorAll('sup a[href^="#cmnt"]').forEach(x=>x.closest('sup').remove());
+    if(e.querySelector('a[id^="cmnt"]'))continue;
+    const h=/^H(\d)/.exec(e.tagName);
+    if(e.classList.contains('title')&&!title){title=e.textContent.trim();continue}
+    const isB=[...e.querySelectorAll('span')].filter(x=>x.textContent.trim()).every(x=>[...x.classList].some(c=>bold.has(c)));
+    for(const raw of e.textContent.replace(/\u00a0/g,' ').split('\n')){
+      const t=raw.trim();if(!t)continue;
+      const short=isB&&t.length<=32&&!/[。，；]$/.test(t);
+      bs.push({k:h?(h[1]<3?'h2':'h3'):e.tagName==='LI'?'p':isHead(t)?'h'+level(t):short?'h3':'p',t:(e.tagName==='LI'?'・':'')+t})}}
+  const out=finish(bs);
+  if(!out.length)throw Error('這份文件沒有可讀的文字');
+  title=title||name;
+  if(title&&out[0].t.replace(/\s/g,'')===title.replace(/\s/g,''))out.shift();
+  return title?{title,blocks:out}:titled(out,name)}
+
+/* ---------- 範例 ---------- */
+const SAMPLE=`慢慢讀完一篇文章
+
+我們每天讀很多字，卻很少讀完一篇文章。訊息、標題、摘要一個接
+一個滑過去，眼睛很忙，心裡卻沒有留下什麼。問題多半不在專心，
+而在畫面。側欄在動，廣告在閃，連字距都太擠，讀的人只好不停地
+把自己拉回來。
+把一篇文章讀完，其實需要的東西不多：合適的字級、舒服的行距，
+還有一塊安靜的空白。
+
+一、先讓段落呼吸
+
+段落是作者換氣的地方。從 PDF 複製出來的文字，常常每一行
+都斷在奇怪的位置，讀起來像一直被打斷。把斷掉的行接回去，再把
+真正的段落分開，文章就會恢復原本的節奏。
+太長的段落也一樣。一整頁沒有空行的文字，會讓人還沒開始讀就先
+累了。在句子結束的地方輕輕切開，意思不變，負擔卻小了很多。
+
+二、邊讀邊留下痕跡
+
+劃線是最簡單的回應。它不必完整，只是告訴之後的自己：這裡曾經
+讓我停下來。
+如果停下來的時候有一個念頭，就寫在旁邊。一兩句話就夠了，不用
+寫成心得。遇到不懂的詞，先讀完，再查。中途離開的次數越少，越
+容易看見整篇文章在說什麼。
+
+三、讀完以後
+
+讀完一篇文章，不一定要有結論。可以回頭看看自己劃了哪些線，也
+可以看看別人留下的話。有時候，別人停下來的地方，正好是我們匆
+匆走過的地方。`;
+const sample=()=>({...fromText(SAMPLE),id:'sample'});
+
+/* ---------- 開啟 ---------- */
+let doc=null,hl=[],fs=store.get('fs',19);
+const hash=s=>{let h=5381,g=52711;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h=(h*33^c)>>>0;g=(Math.imul(g,31)+c)>>>0}return 'u_'+h.toString(36).padStart(7,'0')+g.toString(36).padStart(7,'0')};
+const linked=id=>/^[dv]_/.test(id);
+const here=p=>{const s=new URLSearchParams(p||{}).toString();history.replaceState(null,'',location.pathname+(s?'?'+s:''))};
+let turn=0;
+function show(d){
+  turn++;$('src').disabled=$('open').disabled=false;
+  d.id=d.id||hash(d.title+d.blocks.map(b=>b.t).join('\n'));
+  doc=d;hl=anchor(store.get('hl:'+d.id,[]));
+  if(d.id!=='sample'){
+    const r=store.get('recent',[]).filter(x=>x.id!==d.id);r.unshift({id:d.id,title:d.title});
+    r.splice(8).forEach(x=>{try{localStorage.removeItem('reader:doc:'+x.id)}catch{}});
+    store.set('recent',r);store.set('doc:'+d.id,d)}
+  store.set('now',d.id);
+  $('home').hidden=true;$('read').hidden=false;$('msg').textContent='';$('src').value='';
+  $('share').hidden=!linked(d.id);$('oops').textContent='';
+  here(linked(d.id)?{doc:d.id}:{});
+  $('say').value=store.get('draft:'+d.id,'');
+  draw();$('list').replaceChildren();talk();pull();scrollTo(0,0)}
+function home(){
+  turn++;doc=null;store.set('now',null);hide();here({});$('read').hidden=true;$('home').hidden=false;
+  const u=$('recent');u.replaceChildren();
+  for(const r of[...store.get('recent',[]),{id:'sample',title:sample().title+'（範例）'}]){
+    const li=el('li'),b=el('button','',r.title);
+    b.onclick=()=>{if(linked(r.id))return fetchDoc(r.id);const d=r.id==='sample'?sample():store.get('doc:'+r.id);d?show(d):$('msg').textContent='這篇沒有保存下來，請重新選擇檔案'};
+    li.append(b);u.append(li)}
+  scrollTo(0,0)}
+async function read(ext,buf,name){
+  if(ext==='pdf')return fromPdf(buf,name);
+  if(ext==='docx')return fromDocx(buf,name);
+  if(ext==='txt'||ext==='md')return fromText(new TextDecoder().decode(buf),name);
+  throw Error('目前支援 PDF、Word（.docx）、TXT 和 Markdown')}
+const base=n=>n.replace(/\.(pdf|docx|txt|md|html?|zip)$/i,'');
+async function take(f){
+  if(!f)return;
+  $('msg').textContent='整理中';const my=++turn;
+  try{
+    // 辨識結果每次可能略有不同，所以用檔案本身當代號，留言和筆記才對得上
+    const buf=await f.arrayBuffer(),id='u_'+[...new Uint8Array(await crypto.subtle.digest('SHA-256',buf))].slice(0,16).map(b=>b.toString(16).padStart(2,'0')).join('');
+    const d=store.get('doc:'+id)||await read((f.name.match(/\.(\w+)$/)||[])[1]?.toLowerCase(),buf,base(f.name));
+    if(d.ocr)d.id=id;
+    if(!d.title&&!d.blocks.length)throw Error('這份檔案是空的');
+    if(my===turn)show(d)
+  }catch(e){if(my===turn)$('msg').textContent=zh(e,'這份檔案打不開，請換一份試試')}
+  $('file').value=''}
+async function fetchDoc(src){
+  const my=++turn;$('msg').textContent='讀取中';$('open').disabled=true;
+  try{
+    const r=await call('load',src);if(my!==turn)return;
+    if(r.error)throw Error(r.error);
+    let d;
+    if(r.type==='html')d=fromGdoc(r.data,base(r.name));
+    else d=await read(r.type,Uint8Array.from(atob(r.data),c=>c.charCodeAt(0)).buffer,base(r.name));
+    if(my===turn)show({...d,id:r.key})
+  }catch(e){
+    if(my!==turn)return;
+    const old=store.get('doc:'+src);
+    if(old&&!/共用設定/.test(e.message))return show(old);
+    $('msg').textContent=zh(e,'讀取失敗，請稍後再試')}
+  $('open').disabled=false}
+function go(){
+  const v=$('src').value.trim();
+  if(!v){$('src').focus();return}
+  if(/^https?:\/\/\S+$/.test(v)){
+    fetchDoc(v);
+    return}
+  show(fromText(v))}
+$('open').onclick=go;
+$('file').onchange=e=>take(e.target.files[0]);
+const grow=t=>{t.style.height='auto';t.style.height=t.scrollHeight+1+'px'};
+$('src').oninput=e=>grow(e.target);
+$('src').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!e.target.value.includes('\n')){e.preventDefault();go()}};
+addEventListener('dragover',e=>{e.preventDefault();$('home').classList.add('over')});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)$('home').classList.remove('over')});
+addEventListener('drop',e=>{e.preventDefault();$('home').classList.remove('over');if(e.dataTransfer.files[0]){if(doc)home();take(e.dataTransfer.files[0])}});
+$('back').onclick=home;
+
+/* ---------- 文章與劃線 ---------- */
+// 劃線以「第幾段、第幾個字」記錄：{id,a:[段,字],b:[段,字],note}
+const units=()=>[{k:'h1',t:doc.title},...doc.blocks];
+const text=h=>units().slice(h.a[0],h.b[0]+1).map((u,i,all)=>u.t.slice(i?0:h.a[1],i===all.length-1?h.b[1]:undefined)).join('\n');
+// 原文改過時，用劃線的文字重新找位置；找不到就只留在筆記清單
+function anchor(list){
+  const U=units();
+  return list.map(h=>{
+    if(!h.q)return h;
+    const ok=x=>U[x.a[0]]&&U[x.b[0]]&&text(x)===h.q;
+    if(ok(h))return{...h,lost:false};
+    const span=h.b[0]-h.a[0],head=span?h.q.split('\n')[0]:h.q;
+    for(let i=0;i+span<U.length;i++){
+      const p=U[i].t.indexOf(head);if(p<0)continue;
+      const x={...h,a:[i,p],b:span?[i+span,h.b[1]]:[i,p+head.length],lost:false};
+      if(ok(x))return x}
+    return{...h,lost:true}})}
+function draw(){
+  document.documentElement.style.setProperty('--fs',fs+'px');
+  $('art').replaceChildren(...units().map((u,i)=>{
+    const e=el(u.k);e.dataset.i=i;
+    const r=hl.filter(h=>!h.lost&&h.a[0]<=i&&h.b[0]>=i).map(h=>({h,s:h.a[0]===i?h.a[1]:0,e:h.b[0]===i?h.b[1]:u.t.length}));
+    const cut=[...new Set([0,u.t.length,...r.flatMap(x=>[x.s,x.e])])].sort((a,b)=>a-b);
+    for(let j=0;j<cut.length-1;j++){
+      const t=u.t.slice(cut[j],cut[j+1]),x=r.find(x=>x.s<=cut[j]&&x.e>=cut[j+1]);
+      if(x){const m=el('mark',x.h.note?'n':'',t);m.dataset.h=x.h.id;m.tabIndex=0;m.setAttribute('role','button');e.append(m)}else e.append(t)}
+    return e}));
+  $('notes').textContent=hl.length?'筆記 '+hl.length:'筆記';sides()}
+function sides(){
+  let y=0;
+  $('sides').replaceChildren(...order().filter(h=>h.note).map(h=>{const b=el('button','side',h.note);b.dataset.h=h.id;return b}));
+  for(const b of $('sides').children){
+    const m=markOf(b.dataset.h);if(!m)continue;
+    const t=Math.max(y,m.getBoundingClientRect().top-$('sides').parentNode.getBoundingClientRect().top);
+    b.style.top=t+'px';y=t+b.offsetHeight+12}}
+const markOf=id=>$('art').querySelector(`mark[data-h="${id}"]`);
+const order=()=>[...hl].sort((p,q)=>p.a[0]-q.a[0]||p.a[1]-q.a[1]);
+const save=()=>{keep();draw()};
+// 筆記先存在瀏覽器，再同步到試算表
+let me=BOOT.me||store.get('me','');if(!me)me=newKey();if(!store.get('me',''))store.set('me',me);
+let sync;
+function keep(){
+  const id=doc.id,t=Date.now(),list=hl;store.set('hl:'+id,hl);store.set('hlt:'+id,t);
+  clearTimeout(sync?.id===id?sync.timer:0);
+  const run=()=>{sync=null;call('saveNotes',me,id,t,list).then(()=>say(''),e=>say(zh(e,'筆記還沒存到雲端，下次修改時會再試')))};
+  sync={id,run,timer:setTimeout(run,900)}}
+let noteMsg='';const say=t=>{noteMsg=t};
+async function pull(){
+  const id=doc.id;
+  try{
+    const r=await call('getNotes',me,id);if(!doc||doc.id!==id)return;
+    const t=store.get('hlt:'+id,0);
+    if(r&&r.t>t){if($('pop').classList.contains('edit'))return;hl=anchor(r.h);store.set('hl:'+id,hl);store.set('hlt:'+id,r.t);draw()}
+    else if(t&&(!r||r.t<t))call('saveNotes',me,id,t,hl).catch(()=>{})
+  }catch{}}
+addEventListener('visibilitychange',()=>{if(document.hidden&&sync){clearTimeout(sync.timer);sync.run()}});
+
+function picked(){
+  const s=getSelection();if(!s.rangeCount||s.isCollapsed)return null;
+  const r=s.getRangeAt(0),hit=[...$('art').children].filter(e=>r.intersectsNode(e));
+  if(!hit.length)return null;
+  const at=(e,n,o)=>{const q=document.createRange();q.selectNodeContents(e);if(!e.contains(n))return null;q.setEnd(n,o);return q.toString().length};
+  const f=hit[0],l=hit[hit.length-1];
+  let a=[+f.dataset.i,at(f,r.startContainer,r.startOffset)??0],b=[+l.dataset.i,at(l,r.endContainer,r.endOffset)??l.textContent.length];
+  const U=units();
+  while(a[0]<b[0]&&a[1]>=U[a[0]].t.length)a=[a[0]+1,0];
+  while(b[0]>a[0]&&b[1]===0)b=[b[0]-1,U[b[0]-1].t.length];
+  if(a[0]===b[0]&&!U[a[0]].t.slice(a[1],b[1]).trim())return null;
+  return{a,b,box:r.getBoundingClientRect()}}
+const hide=()=>{$('pop').hidden=true;$('pop').className=''};
+function place(box){
+  const p=$('pop');p.hidden=false;
+  const x=Math.min(Math.max(16,box.left+box.width/2-p.offsetWidth/2),document.documentElement.clientWidth-p.offsetWidth-16);
+  let y=box.bottom+10;if(y+p.offsetHeight>innerHeight)y=Math.max(8,box.top-p.offsetHeight-10);
+  p.style.left=x+scrollX+'px';p.style.top=y+scrollY+'px'}
+function add(note){
+  const s=picked();if(!s)return hide();
+  const h={id:Date.now().toString(36),a:s.a,b:s.b,note:''};h.q=text(h);hl.push(h);save();getSelection().removeAllRanges();
+  note?edit(h.id):hide()}
+function edit(id){
+  const h=hl.find(x=>x.id===id),m=markOf(id);if(!h||!m)return;
+  const p=$('pop'),t=el('textarea'),r=el('div','row'),d=el('button','','刪除劃線'),ok=el('button','go','完成');
+  t.rows=1;t.value=h.note;t.placeholder='寫筆記';t.setAttribute('aria-label','筆記');
+  t.oninput=()=>{grow(t);h.note=t.value.trim().slice(0,2000);keep()};
+  t.onkeydown=e=>{if(e.key==='Escape'||e.key==='Enter'&&(e.metaKey||e.ctrlKey))ok.click()};
+  d.onclick=()=>{hl=hl.filter(x=>x!==h);hide();save()};
+  ok.onclick=()=>{hide();draw()};
+  r.append(d,ok);p.className='edit';p.replaceChildren(t,r);place(m.getBoundingClientRect());grow(t);t.focus({preventScroll:true})}
+let tm;
+document.addEventListener('selectionchange',()=>{
+  clearTimeout(tm);
+  tm=setTimeout(()=>{
+    if(!doc||$('pop').classList.contains('edit'))return;
+    const s=picked();if(!s)return hide();
+    const a=el('button','','劃線'),b=el('button','','筆記');
+    for(const x of[a,b])x.onpointerdown=e=>e.preventDefault();
+    a.onclick=()=>add();b.onclick=()=>add(true);
+    $('pop').replaceChildren(a,b);place(s.box)},220)});
+document.addEventListener('pointerdown',e=>{if($('pop').classList.contains('edit')&&!$('pop').contains(e.target)){hide();draw()}});
+$('read').addEventListener('click',e=>{const m=e.target.closest('[data-h]');if(m&&getSelection().isCollapsed)edit(m.dataset.h)});
+$('art').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.h){e.preventDefault();edit(e.target.dataset.h)}});
+
+/* ---------- 工具列 ---------- */
+const size=d=>{fs=Math.min(28,Math.max(15,fs+d));store.set('fs',fs);draw()};
+$('minus').onclick=()=>size(-2);$('plus').onclick=()=>size(2);
+addEventListener('resize',()=>doc&&sides());document.fonts?.ready.then(()=>doc&&sides());
+const jump=e=>{$('dlg').close();e?.scrollIntoView({block:'center'})};
+function panel(name,items){$('foot').replaceChildren();$('dt').textContent=name;$('items').replaceChildren(...items);$('dlg').showModal()}
+// 目錄：有標題用標題，沒有就用段落開頭；標出目前讀到的位置
+$('toc').onclick=()=>{
+  let at=doc.blocks.flatMap((b,i)=>b.k==='p'?[]:[i]);const plain=!at.length;
+  if(plain){const step=Math.ceil(doc.blocks.length/30);at=doc.blocks.flatMap((b,i)=>i%step?[]:[i])}
+  const go=i=>()=>{$('dlg').close();i<0?scrollTo(0,0):$('art').children[i+1].scrollIntoView({block:'start'})};
+  const here=at.filter(i=>$('art').children[i+1].getBoundingClientRect().top<innerHeight*.35).pop()??-1;
+  const list=[-1,...at].map(i=>{
+    const b=i<0?{k:'h2',t:doc.title}:doc.blocks[i],t=plain&&i>=0&&b.t.length>18?b.t.slice(0,18)+'…':b.t;
+    const e=el('button',b.k==='h3'?'sub':'',t);e.onclick=go(i);if(i===here)e.setAttribute('aria-current','true');return e});
+  if(plain)list.unshift(el('p','why','這篇沒有認出標題，先用段落開頭代替。'));
+  panel('目錄',list);$('items').querySelector('[aria-current]')?.scrollIntoView({block:'center'})};
+$('notes').onclick=()=>{
+  panel('筆記',hl.length?order().map(h=>{
+    const b=el('button'),t=h.lost?h.q:text(h);b.append(el('q','',t.length>80?t.slice(0,80)+'…':t));
+    if(h.note)b.append(el('small','',h.note));if(h.lost)b.append(el('small','','（原文已更改）'));
+    b.onclick=()=>jump(markOf(h.id));return b}):[el('p','','選取文章中的文字，就能劃線或寫筆記。')]);
+  if(!hl.length)return;
+  if(noteMsg)$('foot').append(el('p','why',noteMsg));
+  const b=el('button','go','複製我的筆記連結');
+  b.onclick=()=>copy(BOOT.url+'?'+(linked(doc.id)?'doc='+doc.id+'&':'')+'me='+me,b);
+  $('foot').append(b,el('p','why','換手機或清除瀏覽資料後，用這個連結找回筆記。這是你的私人連結，請不要分享。筆記存在這個閱讀器的試算表，管理者看得到。'))};
+async function copy(t,b){
+  const old=b.textContent;let ok=false;
+  try{await navigator.clipboard.writeText(t);ok=true}catch{
+    const x=el('textarea');x.value=t;(b.closest('dialog')||document.body).append(x);x.select();try{ok=document.execCommand('copy')}catch{}x.remove()}
+  if(ok){b.textContent='已複製';setTimeout(()=>b.textContent=old,1500);return}
+  const x=el('textarea');x.readOnly=true;x.value=t;x.rows=4;x.setAttribute('aria-label','連結');
+  if(!$('dlg').open)panel('連結',[]);$('items').replaceChildren(el('p','why','長按選取後複製'),x);x.select()}
+$('share').onclick=e=>copy(BOOT.url+'?doc='+doc.id,e.currentTarget);
+$('shut').onclick=()=>$('dlg').close();
+$('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close()};
+
+/* ---------- 留言 ---------- */
+// 刪除自己的留言需要這台裝置上的代碼
+const token=()=>{let t=store.get('token','');if(!t)store.set('token',t=newKey());return t};
+function comments(rows){
+  const mine=store.get('mine',[]),u=$('list');u.replaceChildren();
+  for(const c of rows){
+    const li=el('li'),r=el('div','row');r.style.margin=0;
+    const time=el('time','',new Date(c.at).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}));time.style.margin=0;r.append(time);
+    if(mine.includes(c.id)){const b=el('button','','刪除'),id=doc.id;b.onclick=()=>{b.disabled=true;call('deleteComment',id,c.id,token()).then(x=>doc?.id===id&&comments(x),e=>{b.disabled=false;$('oops').textContent=zh(e,'刪除失敗，請再試一次')})};r.append(b)}
+    li.append(el('p','',c.t),r);u.append(li)}}
+function talk(){
+  const id=doc.id;
+  call('listComments',id).then(x=>doc?.id===id&&comments(x),()=>{if(doc?.id===id)$('oops').textContent='留言暫時讀不到，請重新整理'})}
+$('say').oninput=e=>{grow(e.target);store.set('draft:'+doc.id,e.target.value)};
+$('send').onclick=async()=>{
+  const t=$('say').value.trim(),id=doc.id,b=$('send');if(!t){$('say').focus();return}
+  b.disabled=true;b.textContent='送出中';$('oops').textContent='';
+  try{
+    const x=await call('addComment',id,t,token());
+    const m=x.find(c=>c.t===t);if(m)store.set('mine',[...store.get('mine',[]),m.id].slice(-300));
+    store.set('draft:'+id,'');
+    if(doc?.id===id){$('say').value='';grow($('say'));comments(x)}
+  }catch(e){$('oops').textContent=zh(e,'沒有送出，請再試一次')}
+  b.disabled=false;b.textContent='送出'};
+
+const now=store.get('now'),d0=now==='sample'?sample():now&&store.get('doc:'+now);
+if(BOOT.doc){const s=BOOT.doc;home();fetchDoc(s)}else if(d0&&!linked(now))show(d0);else home();
+}
+</script>
+</body>
+</html>
