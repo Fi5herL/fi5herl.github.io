@@ -308,13 +308,13 @@ function fromGdoc(html,name){
 const SITES=[
   {at:/(^|\.)lsmchinese\.org$/,body:'.ls-text',title:'.msg-title',first:'.ls-title',lines:true},
   {at:/(^|\.)wixsite\.com$/,body:'main .wixui-rich-text',many:true},
-  {at:/(^|\.)wikipedia\.org$/,body:'.mw-parser-output',title:'#firstHeading'},
+  {at:/(^|\.)wikipedia\.org$/,body:'#mw-content-text>.mw-parser-output',title:'#firstHeading'},
   {at:/./,body:'.post-body',title:'.post-title'}]; // Blogger，自訂網域也適用
-const CUT='script,style,noscript,template,svg,iframe,form,button,input,select,textarea,nav,audio,video,rt,rp,[hidden],[aria-hidden="true"],.mw-editsection,.reference,.navbox,.infobox,.toc,.reflist,.references,.metadata,.hatnote,.noprint,.mw-empty-elt';
+const CUT='script,style,noscript,template,svg,iframe,form,button,input,select,textarea,nav,audio,video,rt,rp,[hidden],[aria-hidden="true"],.mw-editsection,.reference,.navbox,.infobox,.toc,.reflist,.references,.metadata,.hatnote,.noprint,.mw-empty-elt,.sidebar,.vertical-navbox,.navbox-styles,.catlinks,.thumb,.mw-references-wrap,.gallery,figure,[role=navigation]';
 const BLOCK=/^(ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|CENTER|DD|DIV|DL|DT|FIGCAPTION|FIGURE|FOOTER|H[1-6]|HEADER|HR|LI|MAIN|OL|P|PRE|SECTION|TABLE|TBODY|TFOOT|THEAD|TD|TH|TR|UL)$/;
 const DAY=/^[【\[]?\s*(第[一二三四五六七八九十\d]+[週周]\s*[•・·．.]?\s*)?[週周]\s*[一二三四五六日]\s*[】\]]?\s*[：:]?$/;
 const CJK='\\u2e80-\\u9fff\\uff00-\\uffef',WRAP=new RegExp(`([${CJK}])\\s*\\n\\s*(?=[${CJK}])`,'g');
-const MARK=/^(・|\d+\. )$/;
+const MARK=/^(・|\d+\. )\s*$/;
 const tidy=t=>t.replace(/[\u200b\u2060\ufeff\u00ad]/g,'').replace(/[^\S\u3000]+/g,' ').trim();
 const squeeze=t=>t.replace(/\s/g,'');
 function webBlocks(root,lines){
@@ -322,7 +322,7 @@ function webBlocks(root,lines){
   const end=k=>{
     const t=tidy(line).replace(/^・\s*(?=.)/,(m,i,x)=>NUM.test(x.slice(m.length))?'':'・'),bold=fat>=squeeze(t).length&&t;line='';fat=0;
     if(!t)return;
-    const short=t.length<=32&&!/[。，；、,;]$/.test(t);
+    const short=t.length<=32&&!/[。，；、,;」』]$/.test(t);
     bs.push({t,k:DAY.test(t)?'h2':/^h/.test(k)&&t.length<=60&&!/[。；;]$/.test(t)?k:isHead(t)?'h'+level(t):bold&&short?'h3':'p'})};
   const walk=(n,k,bold)=>{
     for(const c of[...n.childNodes]){
