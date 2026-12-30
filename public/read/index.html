@@ -47,8 +47,9 @@ nav{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;justify-co
 main{position:relative;max-width:680px;margin:0 auto;padding:40px 24px 100px}
 article{font:400 var(--fs)/1.9 var(--font);text-align:justify;overflow-wrap:anywhere}
 article h1{font-size:1.75em;line-height:1.35;font-weight:700;margin:0 0 1.4em;text-align:left;text-wrap:balance}
-article h2,article h3{font-weight:700;line-height:1.5;margin:2.2em 0 .7em;text-align:left}
-article h2{font-size:1.25em}article h3{font-size:1.06em}
+article h2,article h3,article h4{font-weight:700;line-height:1.5;margin:2.2em 0 .7em;text-align:left}
+article h2{font-size:1.25em}article h3{font-size:1.06em}article h4{font-size:1em;font-weight:400;color:var(--dim);margin:1.4em 0 .6em}
+#from{margin:48px 0 0;font-size:14px}#from a{color:var(--dim)}
 article p{margin:0 0 1.25em}
 mark{background:var(--mark);color:inherit;cursor:pointer;padding:.1em 0}
 mark.n{text-decoration:underline dotted;text-underline-offset:.3em}
@@ -84,7 +85,7 @@ dialog h2{font-size:17px;margin:0}
 
 <section id="home">
   <h1>讀一篇文章</h1>
-  <textarea id="src" rows="1" aria-label="連結或文字" placeholder="貼上 Google Docs 連結或文字"></textarea>
+  <textarea id="src" rows="1" aria-label="連結或文字" placeholder="貼上網址、Google Docs 連結或文字"></textarea>
   <div class="row">
     <label class="btn"><input id="file" type="file" accept=".pdf,.docx,.txt,.md"><span>選擇 PDF、Word 或文字檔</span></label>
     <button id="open" class="go">閱讀</button>
@@ -102,6 +103,7 @@ dialog h2{font-size:17px;margin:0}
   <main>
     <article id="art"></article>
     <div id="sides"></div>
+    <p id="from" hidden><a target="_blank" rel="noopener noreferrer"></a></p>
     <section id="talk">
       <h2>留言</h2>
       <textarea id="say" rows="1" maxlength="1000" aria-label="匿名留言" placeholder="寫下你的想法"></textarea>
@@ -152,7 +154,7 @@ function splitLong(t){
   if(cur)out.push(cur);
   return out}
 
-const lead=(b,i,bs)=>i&&b.k==='p'&&b.t.trim().length<=24&&!/^[・•\-]/.test(b.t)&&!/[。，；：！？、,;:!?.…」』）)]$/.test(b.t.trim())&&bs[i+1]?.k==='p'&&bs[i+1].t.length>=40;
+const lead=(b,i,bs)=>i&&b.k==='p'&&b.t.trim().length<=24&&!/^[・•\-]|｜/.test(b.t)&&!/[。，；：！？、,;:!?.…」』）)]$/.test(b.t.trim())&&bs[i+1]?.k==='p'&&bs[i+1].t.length>=40;
 const finish=bs=>bs.map((b,i)=>lead(b,i,bs)?{k:'h3',t:b.t}:b).flatMap(b=>b.k==='p'?splitLong(b.t.trim()).map(t=>({k:'p',t})):[{k:b.k,t:b.t.trim()}]).filter(b=>b.t);
 
 // 沒有標題時，取第一個標題或短句，否則用檔名
@@ -301,6 +303,90 @@ function fromGdoc(html,name){
   if(title&&out[0].t.replace(/\s/g,'')===title.replace(/\s/g,''))out.shift();
   return title?{title,blocks:out}:titled(out,name)}
 
+/* ---------- 一般網頁 ---------- */
+// 常用網站寫明內文在哪裡；其他網站用 Mozilla Readability（Firefox 的閱讀模式）找內文
+const SITES=[
+  {at:/(^|\.)lsmchinese\.org$/,body:'.ls-text',title:'.msg-title',first:'.ls-title',lines:true},
+  {at:/(^|\.)wixsite\.com$/,body:'main .wixui-rich-text',many:true},
+  {at:/(^|\.)wikipedia\.org$/,body:'.mw-parser-output',title:'#firstHeading'},
+  {at:/./,body:'.post-body',title:'.post-title'}]; // Blogger，自訂網域也適用
+const CUT='script,style,noscript,template,svg,iframe,form,button,input,select,textarea,nav,audio,video,rt,rp,[hidden],[aria-hidden="true"],.mw-editsection,.reference,.navbox,.infobox,.toc,.reflist,.references,.metadata,.hatnote,.noprint,.mw-empty-elt';
+const BLOCK=/^(ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|CENTER|DD|DIV|DL|DT|FIGCAPTION|FIGURE|FOOTER|H[1-6]|HEADER|HR|LI|MAIN|OL|P|PRE|SECTION|TABLE|TBODY|TFOOT|THEAD|TD|TH|TR|UL)$/;
+const DAY=/^[【\[]?\s*(第[一二三四五六七八九十\d]+[週周]\s*[•・·．.]?\s*)?[週周]\s*[一二三四五六日]\s*[】\]]?\s*[：:]?$/;
+const CJK='\\u2e80-\\u9fff\\uff00-\\uffef',WRAP=new RegExp(`([${CJK}])\\s*\\n\\s*(?=[${CJK}])`,'g');
+const MARK=/^(・|\d+\. )$/;
+const tidy=t=>t.replace(/[\u200b\u2060\ufeff\u00ad]/g,'').replace(/[^\S\u3000]+/g,' ').trim();
+const squeeze=t=>t.replace(/\s/g,'');
+function webBlocks(root,lines){
+  const bs=[];let line='',fat=0;
+  const end=k=>{
+    const t=tidy(line).replace(/^・\s*(?=.)/,(m,i,x)=>NUM.test(x.slice(m.length))?'':'・'),bold=fat>=squeeze(t).length&&t;line='';fat=0;
+    if(!t)return;
+    const short=t.length<=32&&!/[。，；、,;]$/.test(t);
+    bs.push({t,k:DAY.test(t)?'h2':/^h/.test(k)&&t.length<=60&&!/[。；;]$/.test(t)?k:isHead(t)?'h'+level(t):bold&&short?'h3':'p'})};
+  const walk=(n,k,bold)=>{
+    for(const c of[...n.childNodes]){
+      if(c.nodeType===3){
+        const parts=lines||k==='pre'?c.data.split(lines?/\r?\n\s*\r?\n/:/\r?\n/):[c.data.replace(WRAP,'$1')];
+        parts.forEach((t,i)=>{if(i)end(k);line+=t;if(bold)fat+=squeeze(t).length});continue}
+      if(c.nodeType!==1)continue;
+      const tag=c.tagName,css=c.getAttribute('style')||'';
+      if(/display:\s*none/.test(css))continue;
+      if(tag==='BR'){end(k);continue}
+      if(tag==='SUP'&&/^[\[\d\],\s]+$/.test(c.textContent)){if(!c.querySelector('a')&&!c.closest('a'))line+=c.textContent.trim().replace(/\d/g,x=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[x]);continue}
+      const w=/font-weight:\s*(\w+)/.exec(css)?.[1],b=w?/bold|[6-9]00/.test(w):bold||/^(B|STRONG)$/.test(tag);
+      if(tag==='TR'&&!c.querySelector('p,div,br,li,table')&&c.textContent.length<300){end(k);line=[...c.children].map(x=>tidy(x.textContent)).filter(Boolean).join('｜');end('p');continue}
+      if(!BLOCK.test(tag)){walk(c,k,b);continue}
+      if(!MARK.test(line))end(k);
+      const h=/^H([1-6])$/.exec(tag),o=/^O(\d)$/.exec(c.className);
+      if(tag==='LI')line=c.parentNode.tagName==='OL'?[...c.parentNode.children].indexOf(c)+1+'. ':'・';
+      const kk=h?(h[1]<3?'h2':'h3'):o?(o[1]<2?'h3':'h4'):tag==='PRE'?'pre':k;
+      walk(c,kk,b&&!h);
+      if(MARK.test(line))line='';
+      end(kk)}};
+  walk(root,'p',false);end('p');
+  return bs}
+// 聖經恢復本：網址帶章節就只取那一章
+function bible(d,u){
+  const box=d.querySelector('#verses');if(!box)return null;
+  box.querySelectorAll('.sgc-2,#chapternav,hr').forEach(e=>e.remove());
+  const hs=[...box.querySelectorAll('h3')],book=tidy(d.querySelector('h1')?.textContent||''),n=/^#C(\d+)$/.exec(u.hash);
+  const at=u.hash?n?hs[n[1]-1]:hs.find(h=>'#'+h.id===u.hash):null;
+  if(u.hash&&!at)throw Error('找不到這一章，請檢查網址');
+  let title=book;
+  if(at){
+    title=tidy(at.textContent);let on=false;
+    for(const e of[...box.children]){if(e.tagName==='H3')on=e===at;if(!on||e===at)e.remove()}}
+  const bs=webBlocks(box).map(b=>({k:/^.+第 ?\d+ ?[章篇]$/.test(b.t)&&b.k==='h3'?'h2':b.k,t:b.t}));
+  return{title,blocks:bs.flatMap(b=>b.k==='p'?splitLong(b.t).map(t=>({k:'p',t})):[b])}}
+async function fromWeb(html,url){
+  const u=new URL(url),d=new DOMParser().parseFromString(html,'text/html');
+  const meta=n=>d.querySelector(`meta[property="${n}"],meta[name="${n}"]`)?.content.trim()||'';
+  const site=meta('og:site_name');let title=meta('og:title')||tidy(d.title);
+  if(site)for(const s of[' | ',' - ',' – ',' — ','｜','|'])if(title.endsWith(s+site))title=title.slice(0,-(s+site).length).trim();
+  if(/\/recoveryversion\/bible\//.test(u.pathname)){const b=bible(d,u);if(b?.blocks.length)return b}
+  let bs=[];
+  for(const s of SITES){
+    if(!s.at.test(u.hostname))continue;
+    const box=[...d.querySelectorAll(s.body)];
+    if(!box.length||box.length>1&&!s.many)continue;
+    title=tidy(d.querySelector(s.title||'_')?.textContent||'')||title;
+    const top=tidy(d.querySelector(s.first||'_')?.textContent||'');
+    box.forEach(e=>e.querySelectorAll(CUT).forEach(x=>x.remove()));
+    bs=box.flatMap(e=>webBlocks(e,s.lines));
+    if(bs.length&&top)bs.unshift({k:'p',t:top});
+    break}
+  if(bs.reduce((n,b)=>n+b.t.length,0)<60){
+    if(!window.Readability)await loadJs('https://cdn.jsdelivr.net/npm/@mozilla/readability@0.6.0/Readability.js');
+    const a=new Readability(d,{charThreshold:200}).parse();
+    if(a){
+      const x=new DOMParser().parseFromString(a.content,'text/html');x.querySelectorAll(CUT).forEach(e=>e.remove());
+      bs=webBlocks(x.body);title=title||a.title}}
+  if(bs.reduce((n,b)=>n+b.t.length,0)<60)throw Error('這個網頁讀不到內文，可能需要登入。請複製文章的文字貼上');
+  const out=finish(bs),same=t=>squeeze(t)===squeeze(title);
+  while(out.length>1&&out.slice(0,3).some(b=>same(b.t)))out.splice(out.findIndex(b=>same(b.t)),1);
+  return title?{title,blocks:out}:titled(out,u.hostname)}
+
 /* ---------- 範例 ---------- */
 const SAMPLE=`慢慢讀完一篇文章
 
@@ -337,7 +423,7 @@ const sample=()=>({...fromText(SAMPLE),id:'sample'});
 /* ---------- 開啟 ---------- */
 let doc=null,hl=[],fs=store.get('fs',19);
 const hash=s=>{let h=5381,g=52711;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h=(h*33^c)>>>0;g=(Math.imul(g,31)+c)>>>0}return 'u_'+h.toString(36).padStart(7,'0')+g.toString(36).padStart(7,'0')};
-const linked=id=>/^[dv]_/.test(id);
+const linked=id=>/^[dvw]_/.test(id);
 const here=p=>{const s=new URLSearchParams(p||{}).toString();history.replaceState(null,'',location.pathname+(s?'?'+s:''))};
 let turn=0;
 function show(d){
@@ -350,6 +436,7 @@ function show(d){
     store.set('recent',r);store.set('doc:'+d.id,d)}
   store.set('now',d.id);
   $('home').hidden=true;$('read').hidden=false;$('msg').textContent='';$('src').value='';
+  const a=$('from').firstChild,web=/^https?:\/\//.test(d.url||'');$('from').hidden=!web;if(web){a.href=d.url;a.textContent='原文：'+new URL(d.url).hostname}
   $('share').hidden=!linked(d.id);$('oops').textContent='';
   here(linked(d.id)?{doc:d.id}:{});
   $('say').value=store.get('draft:'+d.id,'');
@@ -393,8 +480,9 @@ async function fetchDoc(src){
     if(r.error)throw Error(r.error);
     let d;
     if(r.type==='html')d=fromGdoc(r.data,base(r.name));
+    else if(r.type==='web')d=await fromWeb(r.data,r.url);
     else d=await read(r.type,Uint8Array.from(atob(r.data),c=>c.charCodeAt(0)).buffer,base(r.name));
-    if(my===turn)show({...d,id:r.key})
+    if(my===turn)show({...d,id:r.key,url:r.url})
   }catch(e){
     if(my!==turn)return;
     const old=store.get('doc:'+src);
@@ -528,7 +616,7 @@ const jump=e=>{$('dlg').close();e?.scrollIntoView({block:'center'})};
 function panel(name,items){$('foot').replaceChildren();$('dt').textContent=name;$('items').replaceChildren(...items);$('dlg').showModal()}
 // 目錄：有標題用標題，沒有就用段落開頭；標出目前讀到的位置
 $('toc').onclick=()=>{
-  let at=doc.blocks.flatMap((b,i)=>b.k==='p'?[]:[i]);const plain=!at.length;
+  let at=doc.blocks.flatMap((b,i)=>/^h[23]$/.test(b.k)?[i]:[]);const plain=!at.length;
   if(plain){const step=Math.ceil(doc.blocks.length/30);at=doc.blocks.flatMap((b,i)=>i%step?[]:[i])}
   const go=i=>()=>{$('dlg').close();i<0?scrollTo(0,0):$('art').children[i+1].scrollIntoView({block:'start'})};
   const here=at.filter(i=>$('art').children[i+1].getBoundingClientRect().top<innerHeight*.35).pop()??-1;
