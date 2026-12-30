@@ -364,6 +364,7 @@ async function fromWeb(html,url){
   const meta=n=>d.querySelector(`meta[property="${n}"],meta[name="${n}"]`)?.content.trim()||'';
   const site=meta('og:site_name');let title=meta('og:title')||tidy(d.title);
   if(site)for(const s of[' | ',' - ',' – ',' — ','｜','|'])if(title.endsWith(s+site))title=title.slice(0,-(s+site).length).trim();
+  title=title.replace(/^(.{8,}?) [|｜] .{1,14}$/,'$1');
   if(/\/recoveryversion\/bible\//.test(u.pathname)){const b=bible(d,u);if(b?.blocks.length)return b}
   let bs=[];
   for(const s of SITES){
@@ -383,6 +384,8 @@ async function fromWeb(html,url){
       const x=new DOMParser().parseFromString(a.content,'text/html');x.querySelectorAll(CUT).forEach(e=>e.remove());
       bs=webBlocks(x.body);title=title||a.title}}
   if(bs.reduce((n,b)=>n+b.t.length,0)<60)throw Error('這個網頁讀不到內文，可能需要登入。請複製文章的文字貼上');
+  // 文末的相關新聞常只剩日期
+  bs=bs.filter(b=>!/^・?\d{4}[\/-]\d{1,2}[\/-]\d{1,2}( \d{1,2}:\d{2})?$/.test(b.t));
   const out=finish(bs),same=t=>squeeze(t)===squeeze(title);
   while(out.length>1&&out.slice(0,3).some(b=>same(b.t)))out.splice(out.findIndex(b=>same(b.t)),1);
   return title?{title,blocks:out}:titled(out,u.hostname)}
