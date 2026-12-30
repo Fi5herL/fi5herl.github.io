@@ -63,6 +63,8 @@ mark.n{text-decoration:underline dotted;text-underline-offset:.3em}
 @media(min-width:1140px){.side{display:block}}
 
 #pop{position:absolute;z-index:3;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 20px #0002;padding:0 6px;font-size:15px}
+#pop.bar{position:fixed;inset:auto 0 0;z-index:4;display:flex;justify-content:center;gap:12px;border-width:1px 0 0;border-radius:0;box-shadow:none;padding:6px 24px calc(6px + env(safe-area-inset-bottom))}
+#pop.bar button{flex:1;max-width:220px;min-height:52px;font-size:17px;font-weight:700;touch-action:manipulation;-webkit-user-select:none;user-select:none}
 #pop.edit{width:min(300px,calc(100vw - 32px));padding:6px 14px 2px}
 #pop button{color:var(--ink)}
 #pop .row{margin-top:0}
@@ -643,8 +645,10 @@ function place(box){
   const x=Math.min(Math.max(16,box.left+box.width/2-p.offsetWidth/2),document.documentElement.clientWidth-p.offsetWidth-16);
   let y=box.bottom+10;if(y+p.offsetHeight>innerHeight)y=Math.max(8,box.top-p.offsetHeight-10);
   p.style.left=x+scrollX+'px';p.style.top=y+scrollY+'px'}
+// 手機點按鈕時選取可能先被取消，所以用最後一次選到的範圍
+let last=null,held=0;
 function add(note){
-  const s=picked();if(!s)return hide();
+  const s=picked()||last;last=null;held=0;if(!s)return hide();
   const h={id:Date.now().toString(36),a:s.a,b:s.b,note:''};h.q=text(h);hl.push(h);save();getSelection().removeAllRanges();
   note?edit(h.id):hide()}
 function edit(id){
@@ -661,11 +665,14 @@ document.addEventListener('selectionchange',()=>{
   clearTimeout(tm);
   tm=setTimeout(()=>{
     if(!doc||$('pop').classList.contains('edit'))return;
-    const s=picked();if(!s)return hide();
+    const s=picked();if(!s)return Date.now()-held<1500?0:hide();
+    last=s;
     const a=el('button','','劃線'),b=el('button','','筆記');
-    for(const x of[a,b])x.onpointerdown=e=>e.preventDefault();
+    for(const x of[a,b])x.onpointerdown=e=>{held=Date.now();e.preventDefault()};
     a.onclick=()=>add();b.onclick=()=>add(true);
-    $('pop').replaceChildren(a,b);place(s.box)},220)});
+    const p=$('pop');p.replaceChildren(a,b);p.style.left=p.style.top='';p.className='bar';p.hidden=false},220)});
+// 鍵盤打開後，確認寫筆記的框還看得到
+window.visualViewport?.addEventListener('resize',()=>{if($('pop').classList.contains('edit'))$('pop').scrollIntoView({block:'center'})});
 document.addEventListener('pointerdown',e=>{if($('pop').classList.contains('edit')&&!$('pop').contains(e.target)){hide();draw()}});
 $('read').addEventListener('click',e=>{const m=e.target.closest('[data-h]');if(m&&getSelection().isCollapsed)edit(m.dataset.h)});
 $('art').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.h){e.preventDefault();edit(e.target.dataset.h)}});
