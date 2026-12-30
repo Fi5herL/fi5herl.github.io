@@ -38,6 +38,12 @@ textarea:focus{outline:0;border-color:var(--ink)}
 #file:focus-visible+*{outline:2px solid var(--ink)}
 #msg{color:var(--dim);min-height:26px;margin:8px 0 0}
 #recent,#lib ul{list-style:none;margin:40px 0 0;padding:0}
+#cats{display:flex;flex-wrap:wrap;margin:4px 0 0 -10px}#lib #cats button{width:auto;padding:0 10px;font-size:16px;color:var(--dim)}#lib #cats [aria-pressed=true]{color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:2px}
+#admin{margin:40px 0 0 -10px;font-size:14px}#admin .btn{text-decoration:none}#edit{margin:8px 0 0;font-size:14px}#edit a{color:var(--dim)}
+#keep{position:sticky;bottom:0;z-index:2;background:var(--bg);border-top:1px solid var(--line);padding:8px 24px}#keep .row{max-width:632px;margin:0 auto;color:var(--dim);font-size:14px}#keep .row>*{margin:0}
+#keep .go,#form .go{background:var(--ink);color:var(--bg);padding:0 22px;border-radius:8px;font-size:16px;margin:0;width:auto}
+#form label{display:block;color:var(--dim);font-size:14px;margin-top:20px}#form input,#form select{display:block;width:100%;height:48px;font:16px var(--font);color:var(--ink);background-color:var(--bg);border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0}
+#form select{appearance:none;background-repeat:no-repeat;background-position:right 4px center;background-size:12px 8px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23888' stroke-width='1.8'/%3E%3C/svg%3E")}#form .row{margin-top:24px}
 #lib{margin-top:48px}#lib h2{font-size:14px;font-weight:400;color:var(--dim);margin:0}#lib ul{margin-top:8px}
 #recent button,#lib button{width:100%;text-align:left;padding:10px 0;color:var(--ink);font-size:17px;border-radius:0}
 
@@ -92,7 +98,8 @@ dialog h2{font-size:17px;margin:0}
   </div>
   <p id="msg" role="status"></p>
   <ul id="recent"></ul>
-  <div id="lib" hidden><h2>文章</h2><ul></ul></div>
+  <div id="lib" hidden><h2>文章</h2><div id="cats" hidden></div><ul></ul></div>
+  <div id="admin" hidden></div>
 </section>
 
 <div id="read" hidden>
@@ -104,6 +111,7 @@ dialog h2{font-size:17px;margin:0}
     <article id="art"></article>
     <div id="sides"></div>
     <p id="from" hidden><a target="_blank" rel="noopener noreferrer"></a></p>
+    <p id="edit" hidden><a target="_blank" rel="noopener noreferrer">修改這篇的內文</a></p>
     <section id="talk">
       <h2>留言</h2>
       <textarea id="say" rows="1" maxlength="1000" aria-label="匿名留言" placeholder="寫下你的想法"></textarea>
@@ -112,6 +120,7 @@ dialog h2{font-size:17px;margin:0}
       <ul id="list"></ul>
     </section>
   </main>
+  <div id="keep" hidden><div class="row"><span>還沒存進文章清單</span><button id="keepit" class="go">儲存</button></div></div>
 </div>
 
 <div id="pop" hidden></div>
@@ -121,7 +130,7 @@ dialog h2{font-size:17px;margin:0}
 {
 const API='https://script.google.com/macros/s/AKfycbz-Gv3rmre9bXQqqJBjj7GZKCpQOrNFzjhNk1mAXgUdemTNA8pSPITQjQgOMMMBEFvfmA/exec';
 const Q=new URLSearchParams(location.search),qme=Q.get('me')||'';
-const BOOT={doc:(Q.get('doc')||Q.get('docId')||'').slice(0,100),me:/^[a-z0-9]{24}$/.test(qme)?qme:'',url:location.origin+location.pathname};
+const BOOT={doc:(Q.get('doc')||Q.get('docId')||'').slice(0,1500),me:/^[a-z0-9]{24}$/.test(qme)?qme:'',url:location.origin+location.pathname,login:API+'?login=1'};
 const call=async(f,...a)=>{const r=await fetch(API,{method:'POST',body:JSON.stringify({f,a})}).then(r=>r.json());if(r.e)throw Error(r.e);return r.v};
 const newKey=()=>[...crypto.getRandomValues(new Uint8Array(24))].map(b=>(b%36).toString(36)).join('');
 const zh=(e,alt)=>/[\u4e00-\u9fff]/.test(e.message)?e.message:alt;
@@ -292,11 +301,11 @@ function fromGdoc(html,name){
     if(e.querySelector('a[id^="cmnt"]'))continue;
     const h=/^H(\d)/.exec(e.tagName);
     if(e.classList.contains('title')&&!title){title=e.textContent.trim();continue}
-    const isB=[...e.querySelectorAll('span')].filter(x=>x.textContent.trim()).every(x=>[...x.classList].some(c=>bold.has(c)));
+    const sp=[...e.querySelectorAll('span')].filter(x=>x.textContent.trim()),isB=sp.length&&sp.every(x=>[...x.classList].some(c=>bold.has(c)));
     for(const raw of e.textContent.replace(/\u00a0/g,' ').split('\n')){
       const t=raw.trim();if(!t)continue;
       const short=isB&&t.length<=32&&!/[。，；]$/.test(t);
-      bs.push({k:h?(h[1]<3?'h2':'h3'):e.tagName==='LI'?'p':isHead(t)?'h'+level(t):short?'h3':'p',t:(e.tagName==='LI'?'・':'')+t})}}
+      bs.push({k:h?(h[1]<3?'h2':h[1]>5?'h4':'h3'):e.tagName==='LI'?'p':isHead(t)?'h'+level(t):short?'h3':'p',t:(e.tagName==='LI'?'・':'')+t})}}
   const out=finish(bs);
   if(!out.length)throw Error('這份文件沒有可讀的文字');
   title=title||name;
@@ -440,6 +449,7 @@ function show(d){
   store.set('now',d.id);
   $('home').hidden=true;$('read').hidden=false;$('msg').textContent='';$('src').value='';
   const a=$('from').firstChild,web=/^https?:\/\//.test(d.url||'');$('from').hidden=!web;if(web){a.href=d.url;a.textContent='原文：'+new URL(d.url).hostname}
+  saver();
   $('share').hidden=!linked(d.id);$('oops').textContent='';
   here(linked(d.id)?{doc:d.id}:{});
   $('say').value=store.get('draft:'+d.id,'');
@@ -449,9 +459,14 @@ function home(){
   library(store.get('lib',[]));
   call('listArticles').then(x=>{store.set('lib',x);if(!doc)library(x)},()=>{});
   scrollTo(0,0)}
+let cat='';
 function library(x){
-  $('lib').hidden=!x.length;
-  $('lib').lastChild.replaceChildren(...x.map(r=>{const li=el('li'),b=el('button','',r.title);b.onclick=()=>fetchDoc(r.id);li.append(b);return li}));
+  $('lib').hidden=!x.length;admin();
+  const names=[...new Set(x.filter(r=>r.cat).sort((a,b)=>a.o-b.o).map(r=>r.cat))];
+  if(!names.includes(cat))cat='';
+  $('cats').hidden=!names.length;
+  $('cats').replaceChildren(...['',...names].map(n=>{const b=el('button','',n||'全部');b.setAttribute('aria-pressed',n===cat);b.onclick=()=>{cat=n;library(x)};return b}));
+  $('lib').lastChild.replaceChildren(...x.filter(r=>!cat||r.cat===cat).map(r=>{const li=el('li'),b=el('button','',r.title);b.onclick=()=>fetchDoc(r.id);li.append(b);return li}));
   const u=$('recent'),has=new Set(x.map(r=>r.id));u.replaceChildren();
   for(const r of[...store.get('recent',[]).filter(r=>!has.has(r.id)),...(x.length?[]:[{id:'sample',title:sample().title+'（範例）'}])]){
     const li=el('li'),b=el('button','',r.title);
@@ -472,6 +487,7 @@ async function take(f){
     const buf=await f.arrayBuffer(),id='u_'+[...new Uint8Array(await crypto.subtle.digest('SHA-256',buf))].slice(0,16).map(b=>b.toString(16).padStart(2,'0')).join('');
     const d=store.get('doc:'+id)||await read((f.name.match(/\.(\w+)$/)||[])[1]?.toLowerCase(),buf,base(f.name));
     if(d.ocr)d.id=id;
+    d.from=f.name;
     if(!d.title&&!d.blocks.length)throw Error('這份檔案是空的');
     if(my===turn)show(d)
   }catch(e){if(my===turn)$('msg').textContent=zh(e,'這份檔案打不開，請換一份試試')}
@@ -485,6 +501,7 @@ async function fetchDoc(src){
     if(r.type==='html')d=fromGdoc(r.data,base(r.name));
     else if(r.type==='web')d=await fromWeb(r.data,r.url);
     else d=await read(r.type,Uint8Array.from(atob(r.data),c=>c.charCodeAt(0)).buffer,base(r.name));
+    if(r.title)d.title=r.title;
     if(my===turn)show({...d,id:r.key,url:r.url})
   }catch(e){
     if(my!==turn)return;
@@ -508,6 +525,48 @@ addEventListener('dragover',e=>{e.preventDefault();$('home').classList.add('over
 addEventListener('dragleave',e=>{if(!e.relatedTarget)$('home').classList.remove('over')});
 addEventListener('drop',e=>{e.preventDefault();$('home').classList.remove('over');if(e.dataTransfer.files[0]){if(doc)home();take(e.dataTransfer.files[0])}});
 $('back').onclick=home;
+
+/* ---------- 管理：只有管理者看得到 ---------- */
+const MANAGE=false;
+{const k=/^#k=([a-f0-9]{64})$/.exec(location.hash);if(k){store.set('key',k[1]);history.replaceState(null,'',location.pathname+location.search)}}
+const inLib=id=>store.get('lib',[]).some(r=>r.id===id);
+function admin(){
+  const k=store.get('key',''),a=(t,u)=>{const e=el('a','btn',t);e.href=u;return e};$('admin').hidden=!MANAGE;
+  if(!k)return $('admin').replaceChildren(a('管理者登入',BOOT.login));
+  const s=a('管理文章',store.get('sheet','')||'#'),o=el('button','','登出管理');s.target='_blank';s.rel='noopener';
+  o.onclick=()=>{call('logout',k).catch(()=>{});store.set('key','');admin()};
+  $('admin').replaceChildren(s,o)}
+async function manager(){
+  const k=store.get('key','');if(!MANAGE||!k)return;
+  try{const m=await call('manage',k);store.set('mcats',m.cats);store.set('sheet',m.sheet)}
+  catch(e){if(/登入已失效/.test(e.message))store.set('key','')}
+  admin();if(doc)saver()}
+function saver(){
+  const on=MANAGE&&store.get('key',''),mine=inLib(doc.id);
+  $('keep').hidden=!on||mine||doc.id==='sample';
+  $('edit').hidden=!on||!mine;if(mine)$('edit').firstChild.href='https://docs.google.com/document/d/'+doc.id.slice(2)+'/edit'}
+$('keepit').onclick=()=>{
+  const d=doc,f=el('form'),rid=newKey(),lab=(t,e)=>{const l=el('label','',t);l.append(e);return l};f.id='form';
+  const t=el('input'),c=el('select'),n=el('input'),ok=el('button','go','儲存'),oops=el('p','why');oops.setAttribute('role','status');
+  t.value=d.title;t.maxLength=200;n.maxLength=30;t.autocomplete=n.autocomplete='off';
+  const NEW='+';c.append(...[...store.get('mcats',[]).filter(x=>x!==NEW).map(x=>[x,x]),['','未分類'],[NEW,'新增分類…']].map(([v,x])=>{const o=el('option','',x);o.value=v;return o}));
+  const nl=lab('新分類的名稱',n);nl.hidden=true;c.onchange=()=>{nl.hidden=c.value!==NEW;if(!nl.hidden)n.focus()};
+  const r=el('div','row');r.append(el('span'),ok);
+  f.append(lab('標題',t),lab('分類',c),nl,r,oops);
+  f.onsubmit=async e=>{
+    e.preventDefault();if(ok.disabled)return;
+    if(!t.value.trim()){t.focus();return}
+    ok.disabled=true;ok.textContent='儲存中';oops.textContent='';
+    const id=d.id,from=d.url||(/^d_/.test(id)?'https://docs.google.com/document/d/'+id.slice(2)+'/edit':/^v_/.test(id)?'https://drive.google.com/file/d/'+id.slice(2)+'/view':d.from||'貼上的文字');
+    try{
+      const s=await call('saveArticle',store.get('key',''),{rid,title:t.value,cat:c.value===NEW?n.value:c.value,from,blocks:d.blocks});
+      const h=store.get('hl:'+id,[]);if(h.length){store.set('hl:'+s.id,h);store.set('hlt:'+s.id,Date.now())}
+      store.set('recent',store.get('recent',[]).filter(x=>x.id!==id));
+      $('dlg').close();cat='';home();manager();$('msg').textContent='已儲存「'+s.title+'」'
+    }catch(e){
+      ok.disabled=false;ok.textContent='儲存';oops.textContent=zh(e,'沒有存成功，請再按一次');
+      if(/登入已失效/.test(e.message)){store.set('key','');saver()}}};
+  panel('儲存文章',[f])};
 
 /* ---------- 文章與劃線 ---------- */
 // 劃線以「第幾段、第幾個字」記錄：{id,a:[段,字],b:[段,字],note}
@@ -674,6 +733,7 @@ $('send').onclick=async()=>{
   }catch(e){$('oops').textContent=zh(e,'沒有送出，請再試一次')}
   b.disabled=false;b.textContent='送出'};
 
+manager();
 const now=store.get('now'),d0=now==='sample'?sample():now&&store.get('doc:'+now);
 if(BOOT.doc){const s=BOOT.doc;home();fetchDoc(s)}else if(d0&&!linked(now))show(d0);else home();
 }
