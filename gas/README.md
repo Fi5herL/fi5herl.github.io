@@ -18,6 +18,24 @@ https://fi5herl.github.io（快速讀取，無 API 呼叫）
 
 ---
 
+## v2 改了什麼（2026-12-31）
+
+v1 每次執行都把資料夾裡**每一篇文章和每張圖**各推一次，就算內容沒變也會產生一個空的 commit。結果每天約 7 個空 commit、7 次 Pages 部署，前面幾次互相取消，偶爾在部署步驟失敗。
+
+v2：
+
+1. **沒改的文件直接跳過**：記住每份 Google 文件上次發布時的修改時間（Script Properties `published:<fileId>`），沒動過就不開啟、不轉換。
+2. **內容一樣就不推**：轉好的 Markdown 和圖片先跟 repo 裡的檔案比對（git blob SHA），一模一樣的檔案不放進 commit。
+3. **一次發布只有一個 commit**：所有有變的文章和圖片用 Git Data API 合成一個 commit，所以只觸發一次部署。
+4. **防重複執行**：用 `LockService`，觸發器和網址同時呼叫也不會一起推。
+5. 部署工作流程忽略 `gas/**`，改這個資料夾不會觸發部署。
+
+升級方式：把 `GDocPublisher.js` 全部貼進原本的 GAS 專案取代舊程式碼，存檔後執行一次 `setupTrigger()`（會先刪掉舊的 publishAll 觸發器）。第一次執行會把每篇文章重新比對一次，內容沒變就不會有 commit。
+
+其他函式：`publishAllForce()` 忽略修改時間全部重新比對；`publishOne(fileId)` 只發布一篇；`resetPublishStamps()` 清除記錄的修改時間。設定 Script Property `WEBAPP_KEY` 後，網址呼叫必須帶 `&key=<WEBAPP_KEY>`。
+
+---
+
 ## 快速設定步驟
 
 ### 1. 建立 GitHub Personal Access Token
@@ -50,7 +68,7 @@ https://fi5herl.github.io（快速讀取，無 API 呼叫）
 
 在 GAS 編輯器中執行：
 ```
-setupTrigger()   ← 設定每小時自動發布
+setupTrigger()   ← 設定每小時自動檢查（沒改就不會推）
 ```
 
 或手動執行：

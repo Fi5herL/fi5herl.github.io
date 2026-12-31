@@ -1,28 +1,36 @@
 /**
- * Fi5her Blog — Google Docs → GitHub Publisher
- * =============================================
+ * Fi5her Blog — Google Docs → GitHub Publisher (v2)
+ * ==================================================
  * Deploy this script as a Google Apps Script project.
  *
  * Setup:
- *  1. Open script.google.com → New project → paste this file
- *  2. Set the constants below (GITHUB_TOKEN, REPO, FOLDER_ID, etc.)
- *  3. Run setupTrigger() once to enable auto-publish on Doc changes
+ *  1. Open script.google.com → your publisher project → replace the code with this file
+ *  2. Script Properties: GITHUB_TOKEN, BLOG_FOLDER_ID, (optional) LOG_SHEET_ID
+ *  3. Run setupTrigger() once to (re)create the hourly trigger
  *  4. Optionally deploy as Web App for a manual-trigger button
  *
  * Flow:
  *  Google Docs (in Drive folder)
- *    → this script converts Doc → Markdown + frontmatter
- *    → commits .md file to src/data/blog/ in GitHub repo via API
- *    → GitHub Actions builds Astro site → GitHub Pages serves static HTML
+ *    → skip every Doc that has not changed since its last publish
+ *    → convert changed Docs → Markdown + frontmatter (+ images)
+ *    → compare with what is already in the repo (git blob SHA)
+ *    → push ONLY the files that really changed, all in ONE commit
+ *    → GitHub Actions builds Astro site once → GitHub Pages serves static HTML
+ *
+ * Why v2:
+ *  v1 committed every Doc and every image one by one on every run, even when
+ *  nothing changed. That made ~7 empty commits per run, each starting a Pages
+ *  deploy that cancelled the previous one (and sometimes failed at the deploy
+ *  step). v2 makes zero commits when nothing changed, and one commit otherwise.
  */
 
 // ─── Configuration ────────────────────────────────────────────────────────────
 
+const PROPS = PropertiesService.getScriptProperties();
+
 const CONFIG = {
-  // GitHub personal access token (needs repo write scope)
-  // Store as Script Property: File > Project properties > Script properties
-  // Key: GITHUB_TOKEN
-  GITHUB_TOKEN: PropertiesService.getScriptProperties().getProperty('GITHUB_TOKEN') || '',
+  // GitHub fine-grained token (Contents: Read and write on this repo only)
+  GITHUB_TOKEN: PROPS.getProperty('GITHUB_TOKEN') || '',
 
   // Target GitHub repository  (owner/repo)
   REPO: 'Fi5herL/fi5herl.github.io',
@@ -37,8 +45,7 @@ const CONFIG = {
   IMAGE_PATH: 'public/blog/images',
 
   // Google Drive folder ID that contains the Google Docs to publish
-  // Get it from the Drive folder URL: drive.google.com/drive/folders/<FOLDER_ID>
-  FOLDER_ID: PropertiesService.getScriptProperties().getProperty('BLOG_FOLDER_ID') || '',
+  FOLDER_ID: PROPS.getProperty('BLOG_FOLDER_ID') || '',
 
   // Default author name for frontmatter
   DEFAULT_AUTHOR: 'Fi5herL',
@@ -46,67 +53,139 @@ const CONFIG = {
   // Default tags if none found in Doc
   DEFAULT_TAGS: ['general'],
 
-  // Google Sheets ID for publish log (optional, set to '' to disable)
-  LOG_SHEET_ID: PropertiesService.getScriptProperties().getProperty('LOG_SHEET_ID') || '',
+  // Google Sheets ID for publish log (optional)
+  LOG_SHEET_ID: PROPS.getProperty('LOG_SHEET_ID') || '',
 
   // User-Agent header for GitHub API requests
-  USER_AGENT: 'Fi5herBlog-GAS-Publisher/1.0',
+  USER_AGENT: 'Fi5herBlog-GAS-Publisher/2.0',
+
+  // Script Property prefix that remembers each Doc's last published edit time
+  STAMP_PREFIX: 'published:',
 };
+
+// Files produced while converting one Doc: [{ path, bytes }]
+let PENDING_FILES = [];
 
 // ─── Entry Points ─────────────────────────────────────────────────────────────
 
 /**
- * Publish all Google Docs in the configured folder.
- * Run this manually or via trigger.
+ * Publish every Doc in the folder that changed since its last publish.
+ * Safe to run as often as you like: no change → no commit → no deploy.
  */
 function publishAll() {
-  if (!CONFIG.FOLDER_ID) {
-    Logger.log('ERROR: BLOG_FOLDER_ID not set in Script Properties.');
-    return;
-  }
-  const folder = DriveApp.getFolderById(CONFIG.FOLDER_ID);
-  const files = folder.getFilesByType(MimeType.GOOGLE_DOCS);
-  let count = 0;
-  while (files.hasNext()) {
-    const file = files.next();
-    if (file.getName().startsWith('_')) continue; // Skip files starting with _
-    try {
-      publishDoc(file.getId());
-      count++;
-    } catch (e) {
-      Logger.log(`ERROR publishing ${file.getName()}: ${e.message}`);
-    }
-  }
-  Logger.log(`Published ${count} articles.`);
+  return publishDocs_(null, false);
 }
 
 /**
- * Publish a single Google Doc by its file ID.
- * @param {string} fileId - Google Drive file ID
+ * Re-check every Doc even if its edit time did not move (e.g. after you
+ * changed this script's Markdown conversion). Still only commits real diffs.
  */
-function publishDoc(fileId) {
-  const file = DriveApp.getFileById(fileId);
-  const docId = file.getId();
-  const doc = DocumentApp.openById(docId);
+function publishAllForce() {
+  return publishDocs_(null, true);
+}
 
-  Logger.log(`Publishing: ${doc.getName()}`);
+/**
+ * Publish a single Doc by its Drive file ID (always re-checks it).
+ */
+function publishOne(fileId) {
+  return publishDocs_([fileId], true);
+}
 
-  // Convert Doc to Markdown
+/**
+ * Core: collect changed Docs → one commit.
+ * @param {string[]|null} onlyIds  - restrict to these file IDs (null = whole folder)
+ * @param {boolean} force          - ignore the stored edit time
+ */
+function publishDocs_(onlyIds, force) {
+  if (!CONFIG.FOLDER_ID && !onlyIds) throw new Error('BLOG_FOLDER_ID not set in Script Properties.');
+
+  // Never let two runs (trigger + web app) push at the same time
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) {
+    Logger.log('Another publish is running, skipping this one.');
+    return { ok: true, skipped: 'locked' };
+  }
+
+  try {
+    const files = onlyIds
+      ? onlyIds.map(id => DriveApp.getFileById(id))
+      : listFolderDocs_();
+
+    const toCheck = files.filter(f => {
+      if (f.getName().startsWith('_')) return false; // drafts
+      if (force) return true;
+      const stamp = Number(PROPS.getProperty(CONFIG.STAMP_PREFIX + f.getId()) || 0);
+      return f.getLastUpdated().getTime() > stamp;
+    });
+
+    if (toCheck.length === 0) {
+      Logger.log('No Doc changed since last publish. Nothing to do.');
+      return { ok: true, changed: 0 };
+    }
+
+    // Convert each changed Doc
+    const outFiles = [];   // [{ path, bytes }]
+    const published = [];  // [{ file, docName, filename }]
+    toCheck.forEach(file => {
+      try {
+        const r = buildDoc_(file);
+        r.files.forEach(x => outFiles.push(x));
+        published.push({ file, docName: r.docName, filename: r.filename });
+      } catch (e) {
+        Logger.log(`ERROR converting ${file.getName()}: ${e.message}`);
+      }
+    });
+
+    // Push only what really differs from the repo, in one commit
+    const names = published.map(p => p.docName);
+    const message = names.length === 1
+      ? `publish: ${names[0]}`
+      : `publish: ${names.length} articles\n\n- ${names.join('\n- ')}`;
+    const result = commitFilesOnce_(outFiles, message);
+
+    // Remember edit times only after GitHub accepted the commit (or nothing differed)
+    published.forEach(p => {
+      PROPS.setProperty(CONFIG.STAMP_PREFIX + p.file.getId(), String(p.file.getLastUpdated().getTime()));
+      if (result.changedPaths.length) logPublish(p.docName, p.filename, p.file.getLastUpdated());
+    });
+
+    Logger.log(result.commit
+      ? `✓ Committed ${result.changedPaths.length} file(s) in ${result.commit.slice(0, 7)}: ${result.changedPaths.join(', ')}`
+      : `Checked ${published.length} Doc(s), repo already up to date. No commit.`);
+
+    return { ok: true, checked: published.length, changed: result.changedPaths.length, commit: result.commit };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function listFolderDocs_() {
+  const it = DriveApp.getFolderById(CONFIG.FOLDER_ID).getFilesByType(MimeType.GOOGLE_DOCS);
+  const out = [];
+  while (it.hasNext()) out.push(it.next());
+  return out;
+}
+
+/**
+ * Convert one Doc into its Markdown file plus image files (nothing is pushed here).
+ */
+function buildDoc_(file) {
+  const doc = DocumentApp.openById(file.getId());
+  PENDING_FILES = [];
+
   const { frontmatter, body } = convertDocToMarkdown(doc, file);
-
-  // Compose final file content
   const slug = generateSlug(doc.getName(), file.getDateCreated());
   const filename = `${slug}.md`;
   const content = `${frontmatter}\n\n${body}\n`;
 
-  // Push to GitHub
-  commitFileToGitHub(filename, content, `publish: ${doc.getName()}`);
+  const files = PENDING_FILES.slice();
+  files.push({
+    path: `${CONFIG.BLOG_PATH}/${filename}`,
+    bytes: Utilities.newBlob(content).getBytes(),
+  });
+  PENDING_FILES = [];
 
-  // Log to Sheet
-  logPublish(doc.getName(), filename, file.getLastUpdated());
-
-  Logger.log(`✓ Published ${filename}`);
-  return filename;
+  return { docName: doc.getName(), filename, files };
 }
 
 // ─── Google Doc → Markdown Conversion ────────────────────────────────────────
@@ -280,22 +359,20 @@ function convertParagraphToMarkdown(para, slug, imgCounter) {
   return md;
 }
 
+
 /**
- * Upload an InlineImage from a Google Doc to the GitHub repo and return the
- * Markdown image tag (on its own line).
+ * Collect an InlineImage from a Google Doc (pushed later with the article)
+ * and return the Markdown image tag (on its own line).
  *
  * @param {GoogleAppsScript.Document.InlineImage} inlineImage
  * @param {string} slug     - article slug for filename prefix
  * @param {{n: number}} counter - shared mutable counter
- * @returns {string}  Markdown image string, e.g. "\n![image](/blog/images/slug-1.png)\n"
  */
 function uploadInlineImage(inlineImage, slug, counter) {
   try {
     counter.n += 1;
     const blob = inlineImage.getBlob();
     const mimeType = blob.getContentType() || 'image/png';
-
-    // Map MIME type to extension
     const extMap = {
       'image/png':  'png',
       'image/jpeg': 'jpg',
@@ -304,123 +381,109 @@ function uploadInlineImage(inlineImage, slug, counter) {
       'image/svg+xml': 'svg',
     };
     const ext = extMap[mimeType] || 'png';
-
     const imageFilename = `${slug}-${counter.n}.${ext}`;
-    const repoPath = `${CONFIG.IMAGE_PATH}/${imageFilename}`;
 
-    // Commit image binary to GitHub
-    const imageBytes = blob.getBytes();
-    const base64Content = Utilities.base64Encode(imageBytes);
-    commitBinaryToGitHub(repoPath, base64Content, `image: ${imageFilename}`);
+    PENDING_FILES.push({ path: `${CONFIG.IMAGE_PATH}/${imageFilename}`, bytes: blob.getBytes() });
 
-    // Return Markdown image tag (wrapped in blank lines so it renders as a block)
     return `\n![image](/blog/images/${imageFilename})\n`;
   } catch (e) {
-    Logger.log(`Warning: Could not upload image in "${slug}": ${e.message}`);
+    Logger.log(`Warning: Could not read image in "${slug}": ${e.message}`);
     return '';
   }
 }
 
-/**
- * Commit a binary file (base64-encoded) to the GitHub repo.
- * Similar to commitFileToGitHub but accepts pre-encoded base64 content.
- */
-function commitBinaryToGitHub(repoPath, base64Content, commitMessage) {
+// ─── GitHub API (Git Data: one commit for many files) ────────────────────────
+
+function gh_(method, path, body) {
   const token = CONFIG.GITHUB_TOKEN;
   if (!token) throw new Error('GITHUB_TOKEN not set in Script Properties.');
-
-  const apiUrl = `https://api.github.com/repos/${CONFIG.REPO}/contents/${repoPath}`;
-
-  const headers = {
-    Authorization: `token ${token}`,
-    Accept: 'application/vnd.github.v3+json',
-    'Content-Type': 'application/json',
-    'User-Agent': CONFIG.USER_AGENT,
-  };
-
-  // Check if file already exists (to get its SHA for update)
-  let sha = null;
-  try {
-    const checkResp = UrlFetchApp.fetch(apiUrl, { headers, muteHttpExceptions: true });
-    if (checkResp.getResponseCode() === 200) {
-      sha = JSON.parse(checkResp.getContentText()).sha;
-    }
-  } catch (e) { /* File doesn't exist yet */ }
-
-  const payload = {
-    message: commitMessage,
-    content: base64Content,
-    branch: CONFIG.BRANCH,
-  };
-  if (sha) payload.sha = sha;
-
-  const response = UrlFetchApp.fetch(apiUrl, {
-    method: 'PUT',
-    headers,
-    payload: JSON.stringify(payload),
+  const opts = {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': CONFIG.USER_AGENT,
+    },
+    contentType: 'application/json',
     muteHttpExceptions: true,
-  });
-
-  const code = response.getResponseCode();
-  if (code !== 200 && code !== 201) {
-    throw new Error(`GitHub API error ${code}: ${response.getContentText()}`);
+  };
+  if (body) opts.payload = JSON.stringify(body);
+  const resp = UrlFetchApp.fetch(`https://api.github.com/repos/${CONFIG.REPO}${path}`, opts);
+  const code = resp.getResponseCode();
+  const text = resp.getContentText();
+  if (code < 200 || code >= 300) {
+    const err = new Error(`GitHub ${method} ${path} → ${code}: ${text.slice(0, 300)}`);
+    err.code = code;
+    throw err;
   }
+  return text ? JSON.parse(text) : {};
 }
 
-// ─── GitHub API ───────────────────────────────────────────────────────────────
+/**
+ * Git's own blob id: sha1("blob <size>\0" + bytes). If it equals the id in the
+ * repo's tree, the file is byte-for-byte identical and is left out of the commit.
+ */
+function gitBlobSha_(bytes) {
+  const header = ('blob ' + bytes.length).split('').map(c => c.charCodeAt(0));
+  header.push(0);
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_1, header.concat(bytes));
+  return digest.map(b => ('0' + (b & 0xff).toString(16)).slice(-2)).join('');
+}
 
 /**
- * Commit (create or update) a file to the GitHub repo.
+ * Push the files that differ from the branch head as ONE commit.
+ * @returns {{commit: string|null, changedPaths: string[]}}
  */
-function commitFileToGitHub(filename, content, commitMessage) {
-  const token = CONFIG.GITHUB_TOKEN;
-  if (!token) throw new Error('GITHUB_TOKEN not set in Script Properties.');
+function commitFilesOnce_(files, message, attempt) {
+  attempt = attempt || 1;
+  const branch = encodeURIComponent(CONFIG.BRANCH);
 
-  const path = `${CONFIG.BLOG_PATH}/${filename}`;
-  const apiUrl = `https://api.github.com/repos/${CONFIG.REPO}/contents/${path}`;
+  const ref = gh_('get', `/git/ref/heads/${branch}`);
+  const headSha = ref.object.sha;
+  const headCommit = gh_('get', `/git/commits/${headSha}`);
+  const baseTree = headCommit.tree.sha;
 
-  const headers = {
-    Authorization: `token ${token}`,
-    Accept: 'application/vnd.github.v3+json',
-    'Content-Type': 'application/json',
-    'User-Agent': CONFIG.USER_AGENT,
-  };
+  // Map of path → blob sha currently in the repo
+  const tree = gh_('get', `/git/trees/${baseTree}?recursive=1`);
+  const existing = {};
+  (tree.tree || []).forEach(e => { if (e.type === 'blob') existing[e.path] = e.sha; });
+  const treeComplete = !tree.truncated;
 
-  // Check if file already exists (to get its SHA for update)
-  let sha = null;
-  try {
-    const checkResp = UrlFetchApp.fetch(apiUrl, { headers, muteHttpExceptions: true });
-    if (checkResp.getResponseCode() === 200) {
-      sha = JSON.parse(checkResp.getContentText()).sha;
-    }
-  } catch (e) {
-    // File doesn't exist yet, that's fine
-  }
+  // Last write wins if two Docs produce the same path
+  const byPath = {};
+  files.forEach(f => { byPath[f.path] = f.bytes; });
 
-  const encodedContent = Utilities.base64Encode(
-    Utilities.newBlob(content).getBytes()
-  );
+  const changed = Object.keys(byPath).filter(p =>
+    !treeComplete || existing[p] !== gitBlobSha_(byPath[p]));
 
-  const payload = {
-    message: commitMessage,
-    content: encodedContent,
-    branch: CONFIG.BRANCH,
-  };
-  if (sha) payload.sha = sha;
+  if (changed.length === 0) return { commit: null, changedPaths: [] };
 
-  const response = UrlFetchApp.fetch(apiUrl, {
-    method: 'PUT',
-    headers,
-    payload: JSON.stringify(payload),
-    muteHttpExceptions: true,
+  const entries = changed.map(p => {
+    const blob = gh_('post', '/git/blobs', {
+      content: Utilities.base64Encode(byPath[p]),
+      encoding: 'base64',
+    });
+    return { path: p, mode: '100644', type: 'blob', sha: blob.sha };
   });
 
-  const code = response.getResponseCode();
-  if (code !== 200 && code !== 201) {
-    throw new Error(`GitHub API error ${code}: ${response.getContentText()}`);
+  const newTree = gh_('post', '/git/trees', { base_tree: baseTree, tree: entries });
+  if (newTree.sha === baseTree) return { commit: null, changedPaths: [] };
+
+  const commit = gh_('post', '/git/commits', { message, tree: newTree.sha, parents: [headSha] });
+
+  try {
+    gh_('patch', `/git/refs/heads/${branch}`, { sha: commit.sha, force: false });
+  } catch (e) {
+    // Someone pushed to main meanwhile (not a fast-forward): rebuild on the new head once
+    if (e.code === 422 && attempt < 3) {
+      Utilities.sleep(2000);
+      return commitFilesOnce_(files, message, attempt + 1);
+    }
+    throw e;
   }
 
-  return JSON.parse(response.getContentText());
+  return { commit: commit.sha, changedPaths: changed };
 }
 
 // ─── Utilities ────────────────────────────────────────────────────────────────
@@ -464,21 +527,20 @@ function logPublish(docName, filename, updatedAt) {
   }
 }
 
+
 // ─── Trigger Setup ────────────────────────────────────────────────────────────
 
 /**
  * Set up a time-driven trigger to auto-publish every hour.
+ * Cheap now: unchanged Docs are skipped by edit time and never reach GitHub.
  * Run this function once from the Apps Script editor.
  */
 function setupTrigger() {
-  // Remove existing triggers first
+  // Remove every existing publishAll trigger first (old daily or hourly ones)
   ScriptApp.getProjectTriggers().forEach(t => {
-    if (t.getHandlerFunction() === 'publishAll') {
-      ScriptApp.deleteTrigger(t);
-    }
+    if (t.getHandlerFunction() === 'publishAll') ScriptApp.deleteTrigger(t);
   });
 
-  // Create a new hourly trigger
   ScriptApp.newTrigger('publishAll')
     .timeBased()
     .everyHours(1)
@@ -495,35 +557,42 @@ function removeTriggers() {
   Logger.log('All triggers removed.');
 }
 
+/**
+ * Forget every stored edit time (next publishAll re-checks all Docs once).
+ */
+function resetPublishStamps() {
+  Object.keys(PROPS.getProperties())
+    .filter(k => k.indexOf(CONFIG.STAMP_PREFIX) === 0)
+    .forEach(k => PROPS.deleteProperty(k));
+  Logger.log('Publish stamps cleared.');
+}
+
 // ─── Web App Entry Point (optional manual trigger button) ─────────────────────
 
 /**
  * Deploy as Web App to get a URL you can call to trigger publish.
- * In GAS editor: Deploy > New deployment > Web app
- * Access: Anyone (or only yourself)
+ * If Script Property WEBAPP_KEY is set, calls must add &key=<WEBAPP_KEY>.
+ *
+ *   ?action=publishAll
+ *   ?action=publishOne&fileId=<DOC_ID>
  */
 function doGet(e) {
-  const action = e && e.parameter && e.parameter.action;
+  const p = (e && e.parameter) || {};
+  const json = obj => ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
 
-  if (action === 'publishAll') {
-    publishAll();
-    return ContentService.createTextOutput(
-      JSON.stringify({ ok: true, message: 'Published all docs.' })
-    ).setMimeType(ContentService.MimeType.JSON);
+  const key = PROPS.getProperty('WEBAPP_KEY');
+  if (key && p.key !== key) return json({ ok: false, error: 'bad key' });
+
+  try {
+    if (p.action === 'publishAll') return json(publishAll());
+    if (p.action === 'publishOne' && p.fileId) return json(publishOne(p.fileId));
+  } catch (err) {
+    return json({ ok: false, error: err.message });
   }
 
-  if (action === 'publishOne' && e.parameter.fileId) {
-    const filename = publishDoc(e.parameter.fileId);
-    return ContentService.createTextOutput(
-      JSON.stringify({ ok: true, filename })
-    ).setMimeType(ContentService.MimeType.JSON);
-  }
-
-  // Default: return status
-  return ContentService.createTextOutput(
-    JSON.stringify({
-      ok: true,
-      message: 'Fi5her Blog Publisher. Use ?action=publishAll or ?action=publishOne&fileId=xxx',
-    })
-  ).setMimeType(ContentService.MimeType.JSON);
+  return json({
+    ok: true,
+    message: 'Fi5her Blog Publisher v2. Use ?action=publishAll or ?action=publishOne&fileId=xxx',
+  });
 }

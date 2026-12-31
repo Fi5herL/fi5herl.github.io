@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+    # GAS source and notes are not part of the site, so editing them needs no deploy
+    paths-ignore:
+      - "gas/**"
   # Allow manual trigger from Actions tab
   workflow_dispatch:
 
