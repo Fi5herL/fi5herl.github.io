@@ -61,6 +61,10 @@ const CONFIG = {
 
   // Script Property prefix that remembers each Doc's last published edit time
   STAMP_PREFIX: 'published:',
+
+  // GAS stops a run after 6 minutes. Stop converting Docs after this long and
+  // push what is ready, leaving the rest for the next run (leaves ~2 min to commit).
+  BATCH_BUDGET_MS: 4 * 60 * 1000,
 };
 
 // Files produced while converting one Doc: [{ path, bytes }]
@@ -97,6 +101,7 @@ function publishOne(fileId) {
  * @param {boolean} force          - ignore the stored edit time
  */
 function publishDocs_(onlyIds, force) {
+  const startedAt = Date.now();
   if (!CONFIG.FOLDER_ID && !onlyIds) throw new Error('BLOG_FOLDER_ID not set in Script Properties.');
 
   // Never let two runs (trigger + web app) push at the same time
@@ -118,6 +123,9 @@ function publishDocs_(onlyIds, force) {
       return f.getLastUpdated().getTime() > stamp;
     });
 
+    // Oldest edits first, so a Doc that missed the last batch goes first next time
+    toCheck.sort((a, b) => a.getLastUpdated().getTime() - b.getLastUpdated().getTime());
+
     if (toCheck.length === 0) {
       Logger.log('No Doc changed since last publish. Nothing to do.');
       return { ok: true, changed: 0 };
@@ -126,7 +134,16 @@ function publishDocs_(onlyIds, force) {
     // Convert each changed Doc
     const outFiles = [];   // [{ path, bytes }]
     const published = [];  // [{ file, docName, filename }]
-    toCheck.forEach(file => {
+    let leftover = 0;
+    for (let i = 0; i < toCheck.length; i++) {
+      // Out of time: push this batch now, the rest waits for the next run.
+      // Always convert at least one Doc so a run never ends with no progress.
+      if (i > 0 && Date.now() - startedAt > CONFIG.BATCH_BUDGET_MS) {
+        leftover = toCheck.length - i;
+        Logger.log(`Time budget reached, ${leftover} Doc(s) left for the next run.`);
+        break;
+      }
+      const file = toCheck[i];
       try {
         const r = buildDoc_(file);
         r.files.forEach(x => outFiles.push(x));
@@ -134,7 +151,7 @@ function publishDocs_(onlyIds, force) {
       } catch (e) {
         Logger.log(`ERROR converting ${file.getName()}: ${e.message}`);
       }
-    });
+    }
 
     // Push only what really differs from the repo, in one commit
     const names = published.map(p => p.docName);
@@ -153,7 +170,9 @@ function publishDocs_(onlyIds, force) {
       ? `✓ Committed ${result.changedPaths.length} file(s) in ${result.commit.slice(0, 7)}: ${result.changedPaths.join(', ')}`
       : `Checked ${published.length} Doc(s), repo already up to date. No commit.`);
 
-    return { ok: true, checked: published.length, changed: result.changedPaths.length, commit: result.commit };
+    if (leftover) Logger.log(`${leftover} Doc(s) will be published by the next run.`);
+
+    return { ok: true, checked: published.length, changed: result.changedPaths.length, commit: result.commit, leftover };
   } finally {
     lock.releaseLock();
   }
