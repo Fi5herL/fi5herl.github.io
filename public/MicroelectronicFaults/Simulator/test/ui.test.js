@@ -99,3 +99,34 @@ test("March 實驗室：選一個故障就直接顯示記憶體格子", () => {
   change(d.querySelector("#stepFault"), "0");
   assert.equal(d.querySelectorAll(".mem-cell").length, 8);
 });
+
+test("有 Class B／C 切換，Class B 不列出只有 Class C 要求的故障", () => {
+  click(d.querySelector('.tabs button[data-tab="faults"]'));
+  change(d.querySelector("#componentSelect"), "4.2");
+  click(d.querySelector('[data-class="B"]'));
+  const names = [...d.querySelectorAll(".matrix tbody th")].map(
+    x => x.textContent
+  );
+  assert.ok(!names.some(n => n.includes("耦合故障")));
+  click(d.querySelector('[data-class="C"]'));
+  const namesC = [...d.querySelectorAll(".matrix tbody th")].map(
+    x => x.textContent
+  );
+  assert.ok(namesC.some(n => n.includes("耦合故障")));
+});
+
+test("選了故障就出現動畫，可以換解法、跳到結論", () => {
+  const rows = d.querySelectorAll(".matrix tbody tr");
+  click(rows[0].querySelector("th"));
+  assert.ok(d.querySelector("#anim .scene"), "沒有動畫畫面");
+  const pills = d.querySelectorAll("#anim [data-solution]");
+  assert.ok(pills.length >= 2);
+  click(pills[1]);
+  assert.ok(pills[1].getAttribute("aria-pressed") !== null);
+  click(
+    [...d.querySelectorAll("#anim button")].find(b =>
+      b.textContent.includes("結論")
+    )
+  );
+  assert.match(d.querySelector("#anim .caption").textContent, /偵測/);
+});

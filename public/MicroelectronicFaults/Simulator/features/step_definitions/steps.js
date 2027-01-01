@@ -240,3 +240,117 @@ Then(/^各類故障覆蓋率應為$/, function (table) {
 Then(/^不應該讀到任何錯誤$/, function () {
   assert.equal(this.coverage.faultFreeErrors, 0);
 });
+
+// ---- 動畫 ----
+const SCENES = ["grid", "timeline"];
+
+function checkAnimation(c, f, s) {
+  const r = simulate(c.id, f.id, s.id, { seed: 5, trace: true });
+  const ev = r.events;
+  assert.ok(
+    Array.isArray(ev) && ev.length > 0,
+    `${c.id}/${f.id}/${s.id} 沒有動畫`
+  );
+  return r;
+}
+
+Then(/^每個組件的每個故障和解法都能產生動畫腳本$/, function () {
+  for (const c of components)
+    for (const f of c.faults)
+      for (const s of c.solutions) checkAnimation(c, f, s);
+});
+
+Then(/^每個動畫都有畫面、故障發生的那一刻和結論$/, function () {
+  for (const c of components)
+    for (const f of c.faults)
+      for (const s of c.solutions) {
+        const { events } = checkAnimation(c, f, s);
+        const id = `${c.id}/${f.id}/${s.id}`;
+        assert.ok(
+          events.some(e => e.type === "frame" || e.type === "timeline"),
+          `${id} 沒有畫面`
+        );
+        for (const e of events)
+          if (e.type === "frame" || e.type === "timeline")
+            assert.ok(SCENES.includes(e.scene), `${id} 場景 ${e.scene}`);
+        assert.ok(
+          events.some(e => e.type === "fault"),
+          `${id} 沒有故障發生那一刻`
+        );
+        assert.equal(events.at(-1).type, "result", `${id} 最後不是結論`);
+      }
+});
+
+Then(/^每個動畫的結論都和同一次模擬的結果一致$/, function () {
+  for (const c of components)
+    for (const f of c.faults)
+      for (const s of c.solutions) {
+        const traced = checkAnimation(c, f, s);
+        const plain = simulate(c.id, f.id, s.id, { seed: 5 });
+        const last = traced.events.at(-1);
+        assert.equal(last.detected, plain.detected, `${c.id}/${f.id}/${s.id}`);
+        assert.equal(
+          traced.latencyMs,
+          plain.latencyMs,
+          `${c.id}/${f.id}/${s.id}`
+        );
+      }
+});
+
+When(/^產生故障「(.+)」用解法「(.+)」的動畫$/, function (fault, solution) {
+  this.anim = simulate(this.component.id, fault, solution, {
+    seed: 5,
+    trace: true,
+  });
+});
+
+Then(/^動畫中應有一格提到「(.+)」$/, function (text) {
+  assert.ok(
+    this.anim.events.some(
+      e =>
+        (e.caption ?? "").includes(text) ||
+        (e.marks ?? []).some(m => (m.caption ?? "").includes(text))
+    ),
+    `動畫沒有提到「${text}」`
+  );
+});
+
+Then(/^動畫結論應為(偵測到|沒有偵測)$/, function (what) {
+  assert.equal(this.anim.events.at(-1).detected, what === "偵測到");
+});
+
+Then(/^動畫應以時間軸呈現$/, function () {
+  assert.ok(this.anim.events.some(e => e.type === "timeline"));
+});
+
+// ---- Class B / C ----
+Then(/^每個解法都標明可接受的等級$/, function () {
+  for (const c of components)
+    for (const s of c.solutions) {
+      assert.ok(Array.isArray(s.classes), `${c.id}/${s.name} 沒有 classes`);
+      for (const k of s.classes) assert.ok(["B", "C"].includes(k));
+    }
+});
+
+Then(/^每個組件在它有要求的等級都至少有一個可接受的解法$/, function () {
+  for (const c of components)
+    for (const k of ["B", "C"]) {
+      if (!c.faults.some(f => f.classes.includes(k))) continue;
+      assert.ok(
+        c.solutions.some(s => s.classes.includes(k)),
+        `${c.id} 在 Class ${k} 沒有可接受的解法`
+      );
+    }
+});
+
+Then(/^Class ([BC]) 要求的故障應有 (\d+) 個$/, function (k, n) {
+  assert.equal(
+    this.component.faults.filter(f => f.classes.includes(k)).length,
+    Number(n)
+  );
+});
+
+Then(/^解法「(.+)」不屬於任何一級可接受的手法$/, function (name) {
+  const s = this.component.solutions.find(x => x.name === name);
+  assert.deepEqual(s.classes, []);
+});
