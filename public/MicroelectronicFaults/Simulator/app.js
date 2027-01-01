@@ -14,8 +14,10 @@ import {
   describeRamFault,
   RAM_FAULT_CLASSES,
   RAM_FAULT_LABELS,
+  MCU,
 } from "./engine/index.js";
 import { mountPlayer, stopPlayer } from "./player.js";
+import { drawMcu, mountPropagation, stopPropagation } from "./mcu-view.js";
 
 const FEATURES = [
   "01_catalog.feature",
@@ -28,6 +30,7 @@ const FEATURES = [
   "08_timeline.feature",
   "09_animation.feature",
   "10_class_b_c.feature",
+  "11_mcu_architecture.feature",
 ];
 
 const state = {
@@ -71,7 +74,7 @@ function bar(rate) {
 
 function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
-  if (["faults", "march", "spec"].includes(p.get("tab")))
+  if (["faults", "mcu", "march", "spec"].includes(p.get("tab")))
     state.tab = p.get("tab");
   if (p.get("c") && getComponent(p.get("c"))) state.componentId = p.get("c");
   if (["B", "C"].includes(p.get("class"))) state.cls = p.get("class");
@@ -184,6 +187,106 @@ function componentHeader(c) {
   );
 }
 
+// ---------- MCU 架構 ----------
+function componentOfBlock(blockId) {
+  return components.find(c => MCU.components[c.id].blocks.includes(blockId));
+}
+
+function mcuCard(c) {
+  const info = MCU.components[c.id];
+  const host = h("div");
+  const card = h(
+    "div",
+    { class: "card", id: "mcuCard" },
+    h("h3", {}, "它在 MCU 裡的位置，以及單點失效怎麼傳到負載"),
+    h("p", { class: "small" }, info.role),
+    host,
+    h("h3", {}, "市面上常見架構的例子"),
+    h(
+      "ul",
+      { class: "examples" },
+      info.examples.map(e => h("li", {}, h("b", {}, `${e.family}：`), e.text))
+    ),
+    h(
+      "p",
+      { class: "muted small" },
+      "方塊圖是常見家電 MCU 的共同結構示意，不是某一顆晶片；點方塊可以跳到那個組件。"
+    )
+  );
+  mountPropagation(host, c.id, {
+    onBlock: id => {
+      const target = componentOfBlock(id);
+      if (target && target.id !== state.componentId) selectComponent(target.id);
+    },
+  });
+  return card;
+}
+
+function renderMcu() {
+  const info = h("div", { id: "mcuInfo", class: "card" });
+  const showBlock = id => {
+    const b = MCU.block(id);
+    const related = components.filter(c =>
+      MCU.components[c.id].blocks.includes(id)
+    );
+    info.replaceChildren(
+      h("h3", {}, b.name),
+      h("p", {}, b.role),
+      related.length
+        ? h(
+            "div",
+            { class: "actions" },
+            h("span", { class: "muted small" }, "Table H.1 相關組件："),
+            related.map(c =>
+              h(
+                "button",
+                {
+                  class: "secondary",
+                  type: "button",
+                  "data-component": c.id,
+                  onclick: () => selectComponent(c.id),
+                },
+                `${c.id} ${c.name}`
+              )
+            )
+          )
+        : h(
+            "p",
+            { class: "muted small" },
+            "這是 MCU 外部的元件，故障最後的後果通常在這裡發生。"
+          )
+    );
+    draw(id);
+  };
+  const diagram = h("div");
+  const draw = id =>
+    diagram.replaceChildren(
+      drawMcu({ highlight: id ? [id] : [], onBlock: showBlock })
+    );
+  $("#tab-mcu").replaceChildren(
+    h(
+      "div",
+      { class: "card" },
+      h("h2", {}, "常見 MCU 架構"),
+      h(
+        "p",
+        { class: "hint" },
+        "標準只列出組件和故障模型；這張圖說明每個組件在 MCU 裡是什麼、跟誰相連。點任何一個方塊看介紹。"
+      ),
+      diagram
+    ),
+    info
+  );
+  draw(null);
+  info.replaceChildren(
+    h(
+      "p",
+      { class: "muted" },
+      "點上面的方塊，看它在 MCU 裡做什麼，以及對應的 Table H.1 組件。"
+    )
+  );
+}
+
 // ---------- 組件故障：覆蓋矩陣＋詳細結果 ----------
 function renderFaults() {
   const c = component();
@@ -192,6 +295,7 @@ function renderFaults() {
   if (!list.length) {
     $("#tab-faults").replaceChildren(
       componentHeader(c),
+      mcuCard(c),
       h(
         "div",
         { class: "card" },
@@ -243,6 +347,7 @@ function renderFaults() {
   const results = h("div", { id: "results" });
   $("#tab-faults").replaceChildren(
     componentHeader(c),
+    mcuCard(c),
     matrixBox,
     anim,
     results,
@@ -932,6 +1037,11 @@ async function renderSpec() {
         h(
           "li",
           {},
+          "每個組件上方的 MCU 方塊圖會標出它的位置，並演出單點失效怎麼一路傳到負載、對安全功能造成什麼後果；「MCU 架構」分頁可以點每個方塊看介紹。"
+        ),
+        h(
+          "li",
+          {},
           "「RAM March 實驗室」選演算法或改記號，覆蓋率和逐步觀察會自動更新。"
         ),
         h("li", {}, "網址會記住目前的組件，可以直接把連結傳給學員。")
@@ -1001,6 +1111,7 @@ function switchTab(tab) {
   state.tab = tab;
   clearInterval(playTimer);
   stopPlayer();
+  stopPropagation();
   for (const b of document.querySelectorAll(".tabs button"))
     b.setAttribute("aria-selected", b.dataset.tab === tab ? "true" : "false");
   for (const p of document.querySelectorAll(".panel"))
@@ -1010,6 +1121,7 @@ function switchTab(tab) {
   document.querySelector(".layout").classList.toggle("no-sidebar", noSidebar);
   renderSidebar();
   if (tab === "faults") renderFaults();
+  if (tab === "mcu") renderMcu();
   if (tab === "march") renderMarch();
   if (tab === "spec") renderSpec();
   writeHash();
