@@ -38,8 +38,20 @@ after(() => {
   click(d.querySelector('.tabs button[data-tab="spec"]'));
 });
 
-test("只有三個分頁", () => {
-  assert.equal(d.querySelectorAll(".tabs button").length, 3);
+test("四個分頁：組件故障、MCU 架構、RAM March 實驗室、說明與規格", () => {
+  assert.equal(d.querySelectorAll(".tabs button").length, 4);
+});
+
+test("組件頁有 MCU 方塊圖，標出這個組件的位置，並演出單點失效怎麼傳到負載", () => {
+  assert.ok(d.querySelector('#mcuCard [data-block="sram"].mcu-hl'));
+  const cap = () => d.querySelector("#mcuCard .mcu-caption").textContent;
+  const first = cap();
+  const next = [...d.querySelectorAll("#mcuCard button")].find(b =>
+    b.textContent.includes("下一步")
+  );
+  click(next);
+  assert.notEqual(cap(), first);
+  assert.match(d.querySelector("#mcuCard").textContent, /常見架構/);
 });
 
 test("打開就看到覆蓋矩陣（預設 Class B）和第一個故障的詳細結果，不用按任何按鈕", () => {
@@ -105,6 +117,14 @@ test("March 實驗室：打開就有覆蓋率，換演算法自動重算", () =>
 test("March 實驗室：選一個故障就直接顯示記憶體格子", () => {
   change(d.querySelector("#stepFault"), "0");
   assert.equal(d.querySelectorAll(".mem-cell").length, 8);
+});
+
+test("MCU 架構分頁：點方塊看介紹，再點組件就跳過去", () => {
+  click(d.querySelector('.tabs button[data-tab="mcu"]'));
+  click(d.querySelector('#tab-mcu [data-block="clock"]'));
+  assert.match(d.querySelector("#mcuInfo").textContent, /時脈/);
+  click(d.querySelector('#mcuInfo [data-component="3"]'));
+  assert.match(d.querySelector(".comp-head h2").textContent, /時脈/);
 });
 
 test("有 Class B／C 切換，Class B 不列出只有 Class C 要求的故障", () => {

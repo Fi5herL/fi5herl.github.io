@@ -9,6 +9,7 @@ import {
   parseMarch,
   marchOpsPerCell,
   ramCoverage,
+  MCU,
 } from "../../engine/index.js";
 
 const DEFAULT_TRIALS = 200;
@@ -355,4 +356,77 @@ Then(/^Class ([BC]) 要求的故障應有 (\d+) 個$/, function (k, n) {
 Then(/^解法「(.+)」不屬於任何一級可接受的手法$/, function (name) {
   const s = this.component.solutions.find(x => x.name === name);
   assert.deepEqual(s.classes, []);
+});
+
+// ---- MCU 架構 ----
+Then(/^每個組件都對應到至少一個 MCU 方塊$/, function () {
+  for (const c of components) {
+    const info = MCU.components[c.id];
+    assert.ok(info && info.blocks.length > 0, `${c.id} 沒有對應方塊`);
+    for (const b of info.blocks)
+      assert.ok(MCU.block(b), `${c.id} 的方塊 ${b} 不存在`);
+  }
+});
+
+Then(/^每個 MCU 方塊都有名稱和角色介紹$/, function () {
+  for (const b of MCU.blocks) {
+    assert.ok(b.name, b.id);
+    assert.ok(b.role && b.role.length > 10, `${b.id} 缺角色介紹`);
+  }
+});
+
+Then(/^每個組件都說明它在 MCU 裡擔任的角色$/, function () {
+  for (const c of components)
+    assert.ok(MCU.components[c.id].role.length > 10, `${c.id} 缺角色說明`);
+});
+
+Then(/^每個組件都至少舉出 (\d+) 個不同 MCU 家族的實例$/, function (n) {
+  for (const c of components) {
+    const ex = MCU.components[c.id].examples;
+    assert.ok(
+      new Set(ex.map(e => e.family)).size >= Number(n),
+      `${c.id} 實例不足`
+    );
+    for (const e of ex) assert.ok(e.text.length > 5, `${c.id} 實例內容太短`);
+  }
+});
+
+Then(/^每個組件的傳播路徑都經過它自己的方塊，最後到達外部負載$/, function () {
+  for (const c of components) {
+    const info = MCU.components[c.id];
+    const ids = info.path.map(p => p.block);
+    assert.ok(
+      ids.some(b => info.blocks.includes(b)),
+      `${c.id} 的路徑沒有經過自己的方塊`
+    );
+    assert.equal(ids.at(-1), "load", `${c.id} 的路徑沒有到負載`);
+    for (const p of info.path)
+      assert.ok(p.text.length > 3, `${c.id} 步驟說明太短`);
+  }
+});
+
+Then(/^每條傳播路徑上相鄰的兩個方塊在方塊圖上都有連線$/, function () {
+  for (const c of components) {
+    const ids = MCU.components[c.id].path.map(p => p.block);
+    for (let i = 1; i < ids.length; i++)
+      assert.ok(
+        MCU.connected(ids[i - 1], ids[i]),
+        `${c.id}：${ids[i - 1]} 和 ${ids[i]} 沒有連線`
+      );
+  }
+});
+
+Then(/^每個組件都寫出單點失效對安全功能的後果$/, function () {
+  for (const c of components)
+    assert.ok(MCU.components[c.id].impact.length > 10, `${c.id} 缺後果說明`);
+});
+
+Then(/^它在 MCU 裡的方塊應包含「(.+)」$/, function (name) {
+  const names = MCU.components[this.component.id].blocks.map(
+    b => MCU.block(b).name
+  );
+  assert.ok(
+    names.some(n => n.includes(name)),
+    `${this.component.id} 的方塊 ${names.join("、")} 不含「${name}」`
+  );
 });
