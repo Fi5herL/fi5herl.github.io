@@ -1,0 +1,19 @@
+{
+  "name": "microfault-trainer",
+  "private": true,
+  "version": "1.0.0",
+  "description": "IEC/UL 60730-1 Annex H 微電子故障與解法互動教學模擬器",
+  "type": "module",
+  "scripts": {
+    "test": "npm run test:unit && npm run test:features",
+    "test:unit": "node --test \"test/**/*.test.js\"",
+    "test:features": "cucumber-js"
+  },
+  "devDependencies": {
+    "@cucumber/cucumber": "^13.3.0",
+    "jsdom": "^31.3.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,42 @@
+name: Microfault trainer tests
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    paths:
+      - "public/MicroelectronicFaults/Simulator/**"
+      - ".github/workflows/microfault-trainer.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "public/MicroelectronicFaults/Simulator/**"
+      - ".github/workflows/microfault-trainer.yml"
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Unit tests & Gherkin features
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: public/MicroelectronicFaults/Simulator
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "npm"
+          cache-dependency-path: public/MicroelectronicFaults/Simulator/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test

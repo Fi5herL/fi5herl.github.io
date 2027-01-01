@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>微電子故障教學模擬器｜IEC/UL 60730-1 Annex H</title>
+    <meta
+      name="claude:search"
+      content="互動式教學模擬器，涵蓋 IEC/UL 60730-1 Annex H Table H.1 全部微電子組件。學員選組件、注入故障、勾選偵測解法，看偵測率、偵測時間和故障反應時間比較，也能算 March 演算法的 RAM 故障覆蓋率並逐步觀察。介面是左側組件清單加分頁的工具網頁。又稱功能安全軟體故障模擬、Class B/C 自我診斷教學工具。"
+    />
+    <meta
+      name="description"
+      content="互動模擬 IEC/UL 60730-1 Annex H Table H.1 各組件的微電子故障，以及常用偵測解法抓得到、抓不到什麼。"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <h1>微電子故障教學模擬器</h1>
+        <p>IEC/UL 60730-1 Annex H · Table H.1 全組件故障與解法</p>
+      </div>
+      <nav class="tabs" role="tablist" aria-label="功能">
+        <button role="tab" data-tab="faults">組件故障</button>
+        <button role="tab" data-tab="mcu">MCU 架構</button>
+        <button role="tab" data-tab="march">RAM March 實驗室</button>
+        <button role="tab" data-tab="spec">說明與規格</button>
+      </nav>
+    </header>
+    <div class="layout">
+      <aside class="sidebar" aria-label="Table H.1 組件">
+        <h2>Table H.1 組件</h2>
+        <label class="picker">
+          組件
+          <select id="componentSelect"></select>
+        </label>
+        <ul id="componentList"></ul>
+      </aside>
+      <main id="main">
+        <section id="tab-faults" class="panel" role="tabpanel"></section>
+        <section id="tab-mcu" class="panel" role="tabpanel"></section>
+        <section id="tab-march" class="panel" role="tabpanel"></section>
+        <section id="tab-spec" class="panel" role="tabpanel"></section>
+      </main>
+    </div>
+    <noscript>這個模擬器需要啟用 JavaScript。</noscript>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
