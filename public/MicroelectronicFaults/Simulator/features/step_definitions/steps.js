@@ -230,7 +230,7 @@ Then(/^各類故障覆蓋率應為$/, function (table) {
   const expected = table.hashes()[0];
   for (const [cls, value] of Object.entries(expected)) {
     assert.equal(
-      pct(this.coverage[cls].rate),
+      Math.round(this.coverage[cls].rate * 10000) / 100,
       Number(value),
       `${cls} 覆蓋率 ${pct(this.coverage[cls].rate)}% ≠ ${value}%`
     );
