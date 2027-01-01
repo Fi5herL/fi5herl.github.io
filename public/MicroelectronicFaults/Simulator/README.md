@@ -1,0 +1,52 @@
+# 微電子故障教學模擬器
+
+互動模擬 IEC/UL 60730-1 Annex H Table H.1 各組件的微電子故障，以及常用偵測解法抓得到、抓不到什麼。純前端靜態網頁，放在 GitHub Pages 上就能用，不需要建置。
+
+## 功能
+
+- **故障實驗**：選組件、注入故障、勾選解法，看偵測率、偵測時間，以及在故障反應時間內抓到的比例；每個解法都能展開一次試驗的完整過程。
+- **覆蓋矩陣**：一個組件所有故障 × 所有解法的偵測率一覽。
+- **RAM March 實驗室**：輸入任何 March 記號，算出對 SAF、TF、AF、CFin、CFid、CFst 的覆蓋率，並逐步觀察單一故障在記憶體裡的變化。
+- **行為規格**：直接在網頁上看 Gherkin feature files。
+
+涵蓋的組件：1.1 暫存器、1.2 指令解碼與執行、1.3 程式計數器、2 中斷、3 時脈、4.1 Flash/ROM、4.2 RAM、4.3 記憶體定址、5 內部資料路徑、6.1～6.3 外部通訊（資料、定址、時序）、7.1 數位 I/O、7.2.1 A/D、7.2.2 類比多工器、8 監控裝置、9 客製晶片。
+
+## 測試驅動開發
+
+行為先寫在 `features/*.feature`（繁體中文 Gherkin），單元測試在 `test/`，再寫 `engine/` 讓它們通過。
+
+```sh
+cd public/MicroelectronicFaults/Simulator
+npm ci
+npm test            # 單元測試 + feature
+npm run test:unit   # 只跑 node:test
+npm run test:features
+```
+
+需要 Node.js 22 以上。GitHub Actions（`.github/workflows/microfault-trainer.yml`）在修改這個資料夾時自動跑測試。
+
+## 結構
+
+```text
+index.html, app.js, styles.css   教學介面
+engine/
+  march.js        March 記號解析與執行
+  ram-model.js    位元導向 RAM 故障基元與單故障覆蓋率
+  components/     Table H.1 各組件的模型、故障庫、解法庫
+  catalog.js      組件目錄
+  evaluate.js     單次模擬、多次試驗統計、覆蓋矩陣
+features/         Gherkin 行為規格與 step definitions
+test/             單元測試
+```
+
+## 新增一個故障或解法
+
+1. 先在對應的 feature file 加一列情境（例如「注入故障 X 並啟用解法 Y，偵測率應介於 …」），跑 `npm test` 確認它失敗。
+2. 在 `engine/components/` 對應的檔案加入故障或解法的定義與模擬邏輯。
+3. 再跑一次測試，全部通過後再看網頁。
+
+## 模擬的範圍與簡化
+
+- Class B／C 故障模型欄位是依標準內容整理的摘要，請以手上的標準版本核對。
+- 每個組件是小型但有實際行為的模型，數字用來說明原理，不是某一顆晶片的實測值。
+- RAM 覆蓋率是位元導向的單故障模擬，結果和 van de Goor 的理論一致；字組導向的資料背景與連結故障尚未實作。
