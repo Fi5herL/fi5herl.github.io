@@ -1,3 +1,5 @@
+import { timeline, fault as faultEvent } from "../anim.js";
+
 // 2 中斷：計時器中斷每 1 ms 一次、ADC 完成中斷每 2 ms 一次，主迴圈每 10 ms 檢查計數。
 
 function countsAt(faultId, t, onsetMs) {
@@ -53,6 +55,7 @@ export default {
   solutions: [
     {
       id: "total",
+      classes: ["B"],
       name: "總中斷次數時間窗檢查",
       desc: "每個時間窗內所有中斷的總次數要在 13–17 之間。",
       catches: "中斷消失、中斷風暴。",
@@ -60,15 +63,59 @@ export default {
     },
     {
       id: "perSource",
+      classes: ["B", "C"],
       name: "逐來源計數檢查",
       desc: "每個來源各自計數：計時器 9–11 次、ADC 4–6 次。",
       catches: "中斷消失、中斷風暴、來源混淆。",
       misses: "次數正確但時間點不對（例如中斷延遲）；需要搭配時序監控。",
     },
   ],
-  simulate({ fault, solution, onsetMs, params, log }) {
+  simulate({ fault, solution, onsetMs, params, log, emit }) {
     const w = params.windowMs;
     const start = Math.floor(onsetMs / w) * w;
+    const marks = [
+      {
+        t: onsetMs,
+        lane: 0,
+        label: "故障",
+        tone: "bad",
+        caption: `t=${onsetMs} ms 故障發生：${fault.desc}`,
+      },
+    ];
+    faultEvent(emit, `t=${onsetMs} ms ${fault.desc}`);
+    const finish = (detectAt, text) => {
+      const t0 = Math.max(0, start - w);
+      const t1 = detectAt !== null ? detectAt + 3 : onsetMs + 4 * w;
+      for (let t = t0; t < t1; t++) {
+        const c = countsAt(fault.id, t, onsetMs);
+        if (c.timer)
+          marks.push({
+            t,
+            lane: 0,
+            label: c.timer > 1 ? `×${c.timer}` : "",
+            tone: t >= onsetMs ? "warn" : "info",
+          });
+        if (c.adc)
+          marks.push({
+            t,
+            lane: 1,
+            label: "",
+            tone: t >= onsetMs ? "warn" : "info",
+          });
+      }
+      marks.push(
+        detectAt !== null
+          ? { t: detectAt, lane: 2, label: "抓到", tone: "bad", caption: text }
+          : { t: t1, lane: 2, label: "沒抓到", tone: "miss", caption: text }
+      );
+      timeline(emit, {
+        t0,
+        t1,
+        onset: onsetMs,
+        lanes: ["計時器中斷", "ADC 中斷", solution.name],
+        marks,
+      });
+    };
     for (let end = start + w; end <= onsetMs + params.horizonMs; end += w) {
       let timer = 0;
       let adc = 0;
@@ -82,18 +129,30 @@ export default {
         solution.id === "total"
           ? total < 13 || total > 17
           : timer < 9 || timer > 11 || adc < 4 || adc > 6;
+      const summary =
+        solution.id === "total"
+          ? `總數 ${total}（應 13–17）`
+          : `計時器 ${timer}（應 9–11）、ADC ${adc}（應 4–6）`;
       if (bad && end > onsetMs) {
-        log(
-          `t=${end} ms 計數：計時器 ${timer}、ADC ${adc}、總數 ${total}，超出範圍 → 偵測。`
-        );
+        const text = `t=${end} ms 計數：計時器 ${timer}、ADC ${adc}、總數 ${total}，超出範圍 → 偵測。`;
+        log(text);
+        finish(end, text);
         return { detected: true, latencyMs: end - onsetMs };
       }
+      marks.push({
+        t: end,
+        lane: 2,
+        label: "✓",
+        tone: "info",
+        caption: `t=${end} ms 檢查：${summary} ✓`,
+      });
     }
-    log(
+    const text =
       solution.id === "total"
         ? "每個時間窗總數都是 15，落在 13–17 → 沒有偵測（來源錯了但總數不變）。"
-        : "每個時間窗各來源次數都在範圍內 → 沒有偵測。"
-    );
+        : "每個時間窗各來源次數都在範圍內 → 沒有偵測。";
+    log(text);
+    finish(null, text);
     return { detected: false };
   },
 };

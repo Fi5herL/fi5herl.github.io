@@ -1,5 +1,5 @@
 // 介面行為測試：學員應該點一下就看到結果，不需要另外按「執行」。
-import { test, before } from "node:test";
+import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -33,15 +33,21 @@ before(async () => {
   await import("../app.js");
 });
 
+after(() => {
+  // 切到沒有動畫的分頁，停掉播放計時器
+  click(d.querySelector('.tabs button[data-tab="spec"]'));
+});
+
 test("只有三個分頁", () => {
   assert.equal(d.querySelectorAll(".tabs button").length, 3);
 });
 
-test("打開就看到覆蓋矩陣和第一個故障的詳細結果，不用按任何按鈕", () => {
+test("打開就看到覆蓋矩陣（預設 Class B）和第一個故障的詳細結果，不用按任何按鈕", () => {
   const c = components.find(x => x.id === "4.2");
+  const classB = c.faults.filter(f => f.classes.includes("B"));
   assert.equal(
     d.querySelectorAll(".matrix td.cell").length,
-    c.faults.length * c.solutions.length
+    classB.length * c.solutions.length
   );
   assert.equal(
     d.querySelectorAll("#results tbody tr").length,
@@ -60,6 +66,7 @@ test("沒有「執行」類的按鈕", () => {
 });
 
 test("點矩陣的一列就換成那個故障的詳細結果", () => {
+  click(d.querySelector('[data-class="C"]'));
   const rows = d.querySelectorAll(".matrix tbody tr");
   click(rows[3].querySelector("th"));
   assert.match(d.querySelector("#results h3").textContent, /暫時性位元翻轉/);

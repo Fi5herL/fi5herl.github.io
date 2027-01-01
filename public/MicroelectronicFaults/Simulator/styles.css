@@ -605,3 +605,323 @@ pre.gherkin {
     grid-template-columns: repeat(8, minmax(0, 1fr));
   }
 }
+
+/* ---------- Class 切換 ---------- */
+.class-switch {
+  display: inline-flex;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 6px 0;
+}
+
+.class-switch button {
+  border: 0;
+  background: var(--surface);
+  color: var(--accent);
+  font: inherit;
+  padding: 8px 18px;
+  cursor: pointer;
+  min-height: 40px;
+}
+
+.class-switch button[aria-pressed="true"] {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.cell-off {
+  opacity: 0.45;
+}
+
+th.sol-off {
+  opacity: 0.55;
+}
+
+/* ---------- 動畫 ---------- */
+#anim .pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 12px;
+}
+
+#anim .pills button {
+  font: inherit;
+  font-size: 0.85rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 6px 12px;
+  cursor: pointer;
+  min-height: 36px;
+}
+
+#anim .pills button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.stage {
+  background: var(--surface-2);
+  border-radius: 10px;
+  padding: 12px;
+  overflow-x: auto;
+  min-height: 120px;
+}
+
+.fault-note {
+  color: var(--warn);
+  font-size: 0.88rem;
+  min-height: 1.4em;
+  margin-bottom: 6px;
+}
+
+.caption {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 0.95rem;
+  min-height: 3em;
+}
+
+.caption.tone-bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
+.caption.tone-miss {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.caption-end {
+  font-weight: 600;
+}
+
+#anim input[type="range"] {
+  width: 100%;
+  margin: 10px 0 4px;
+}
+
+.player-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.player-controls button,
+.player-controls select {
+  min-height: 40px;
+}
+
+.grid-scene {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.g-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.g-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 8px;
+  transition: background 0.2s;
+}
+
+.g-active-row {
+  background: var(--accent-soft);
+}
+
+.g-label {
+  width: 7.5em;
+  font-size: 0.8rem;
+  color: var(--muted);
+  flex: none;
+}
+
+.g-cells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.g-cell {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  border: 2px solid transparent;
+  background: var(--surface);
+  transition:
+    background 0.25s,
+    transform 0.25s;
+}
+
+.g-one {
+  background: var(--accent);
+  color: #fff;
+}
+
+.g-zero {
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.g-fault {
+  border-color: var(--warn);
+}
+
+.g-active {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.g-bad {
+  background: var(--bad) !important;
+  color: #fff !important;
+  animation: blink 0.6s ease-in-out 2;
+}
+
+@keyframes blink {
+  50% {
+    transform: scale(1.25);
+  }
+}
+
+.g-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 160px;
+}
+
+.g-side-item {
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.82rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.g-side-item span {
+  color: var(--muted);
+}
+
+.g-side-item b {
+  font-family: var(--mono);
+  font-size: 0.95rem;
+}
+
+.timeline-scene {
+  display: block;
+  min-width: 320px;
+}
+
+.tl-band {
+  fill: var(--surface);
+}
+
+.tl-band2 {
+  fill: var(--surface-2);
+}
+
+.tl-lane {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.tl-axis {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+.tl-now {
+  fill: var(--accent);
+}
+
+.tl-series {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.tl-series2 {
+  stroke: var(--good);
+}
+
+.tl-dot {
+  fill: var(--accent);
+}
+
+.tl-mark {
+  stroke-width: 2;
+}
+
+.tl-info {
+  stroke: var(--muted);
+  fill: var(--muted);
+}
+
+.tl-warn {
+  stroke: var(--warn);
+  fill: var(--warn);
+}
+
+.tl-bad {
+  stroke: var(--bad);
+  fill: var(--bad);
+}
+
+.tl-miss {
+  stroke: var(--warn);
+  fill: var(--warn);
+}
+
+.tl-label {
+  stroke: none;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tl-onset {
+  stroke: var(--bad);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.tl-playhead {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .g-bad {
+    animation: none;
+  }
+
+  .g-cell,
+  .g-row {
+    transition: none;
+  }
+}

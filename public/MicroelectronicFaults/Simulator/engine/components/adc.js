@@ -1,3 +1,5 @@
+import { timeline, fault as faultEvent } from "../anim.js";
+
 // 7.2.1 A/D 轉換：12 位元 ADC，VREF 3.3 V，通道 A、B 量同一個感測訊號。
 
 const VREF = 3.3;
@@ -70,6 +72,7 @@ export default {
   solutions: [
     {
       id: "bandgap",
+      classes: ["B", "C"],
       name: "量測內部參考電壓",
       desc: "每次取樣也量一次 1.2 V 帶隙，偏差超過 ±3% 判定 ADC 異常。",
       catches: "VREF 漂移、ADC 核心整體失效。",
@@ -77,6 +80,7 @@ export default {
     },
     {
       id: "dual",
+      classes: ["B", "C"],
       name: "雙通道比對",
       desc: "通道 A、B 量同一個訊號，差超過 50 mV 就判定異常。",
       catches: "單一通道卡值、斷線、明顯的增益與偏移。",
@@ -84,14 +88,69 @@ export default {
     },
     {
       id: "range",
+      classes: ["B"],
       name: "合理範圍檢查",
       desc: "讀值必須落在 0.2–3.0 V。",
       catches: "斷線、短路到電源或地這類跑出範圍的故障。",
       misses: "留在合理範圍內的所有錯誤（增益、偏移、VREF 漂移、卡在中間值）。",
     },
   ],
-  simulate({ fault, solution, rng, onsetMs, params, log }) {
+  simulate({ fault, solution, rng, onsetMs, params, log, emit }) {
     let stuckCode = null;
+    faultEvent(emit, `t=${onsetMs} ms ${fault.desc}`);
+    const trace = [];
+    const finish = (detectAt, text) => {
+      if (!emit) return;
+      const t0 = trace[0]?.t ?? onsetMs;
+      const t1 = detectAt !== null ? detectAt + 30 : trace.at(-1).t;
+      const lane = k => ({ sig: 0, a: 1, b: 2, bg: 3 })[k];
+      const series = ["sig", "a", "b", "bg"].map(k => ({
+        lane: lane(k),
+        min: k === "bg" ? 1.0 : 0,
+        max: k === "bg" ? 1.4 : 2.6,
+        points: trace.map(p => [p.t, p[k]]),
+      }));
+      timeline(emit, {
+        t0,
+        t1,
+        onset: onsetMs,
+        lanes: [
+          "實際訊號 V",
+          "通道 A V",
+          "通道 B V",
+          "帶隙參考 V（應 1.2）",
+          solution.name,
+        ],
+        series,
+        marks: [
+          {
+            t: onsetMs,
+            lane: 1,
+            label: "故障",
+            tone: "bad",
+            caption: `t=${onsetMs} ms 故障發生：${fault.desc}`,
+          },
+          detectAt !== null
+            ? {
+                t: detectAt,
+                lane: 4,
+                label: "抓到",
+                tone: "bad",
+                caption: text,
+              }
+            : { t: t1, lane: 4, label: "沒抓到", tone: "miss", caption: text },
+        ],
+      });
+    };
+    if (emit)
+      for (
+        let t = Math.max(0, onsetMs - 200);
+        t < onsetMs;
+        t += params.sampleMs
+      ) {
+        const sig = 1.5 + 0.5 * Math.sin((2 * Math.PI * t) / 1000);
+        trace.push({ t, sig, a: sig, b: sig, bg: 1.2 });
+      }
     for (
       let t = onsetMs;
       t <= onsetMs + params.horizonMs;
@@ -122,8 +181,10 @@ export default {
         msg = `通道 A ${a.toFixed(3)} V、B ${b.toFixed(3)} V，相差 ${(Math.abs(a - b) * 1000).toFixed(0)} mV`;
       if (solution.id === "range" && (a < 0.2 || a > 3.0))
         msg = `讀值 ${a.toFixed(3)} V 超出 0.2–3.0 V`;
+      trace.push({ t, sig, a, b, bg });
       if (msg) {
         log(`t=${t} ms ${msg} → 偵測。`);
+        finish(t, `t=${t} ms ${msg} → 偵測。`);
         return { detected: true, latencyMs: t - onsetMs };
       }
       if (t === onsetMs)
@@ -132,6 +193,11 @@ export default {
         );
     }
     log(`觀察 ${params.horizonMs} ms，每次檢查都通過 → 沒有偵測。`);
+    if (emit) trace.splice(80);
+    finish(
+      null,
+      `觀察 ${params.horizonMs} ms，每次檢查都通過：這個解法看不到這種偏差，沒有偵測。`
+    );
     return { detected: false };
   },
 };

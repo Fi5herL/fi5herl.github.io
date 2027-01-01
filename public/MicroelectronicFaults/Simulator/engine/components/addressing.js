@@ -2,6 +2,7 @@
 import { createRam, describeRamFault } from "../ram-model.js";
 import { runMarch, MARCH_LIBRARY } from "../march.js";
 import { nextRunAt } from "../schedule.js";
+import { frame, fault as faultEvent } from "../anim.js";
 
 const N = 16;
 const LINES = 4;
@@ -10,6 +11,8 @@ function mappedRam(map) {
   const base = createRam(N);
   return {
     size: N,
+    cells: base.cells,
+    map,
     read: a => base.read(map(a)),
     write: (a, v) => base.write(map(a), v),
   };
@@ -42,11 +45,15 @@ function sample(faultId, rng) {
       };
     case "afNone": {
       const f = { type: "AF", kind: "none", address: a, read: "bus" };
-      return { mem: createRam(N, f), text: describeRamFault(f) };
+      return { mem: createRam(N, f), text: describeRamFault(f), cells: [a] };
     }
     case "lineSa0": {
       const k = rng.int(0, LINES - 1);
-      return { mem: mappedRam(x => x & ~(1 << k)), text: `位址線 A${k} 卡 0` };
+      return {
+        mem: mappedRam(x => x & ~(1 << k)),
+        text: `位址線 A${k} 卡 0`,
+        cells: [...Array(N).keys()].filter(x => x & (1 << k)),
+      };
     }
     case "lineShort": {
       const i = rng.int(0, LINES - 1);
@@ -62,6 +69,44 @@ function sample(faultId, rng) {
       };
     }
   }
+}
+
+// 把每一次讀寫做成動畫格，兩列各 8 格，看位址重疊怎麼讓內容互相覆蓋
+function traced(mem, emit, marks) {
+  const rows = () => [
+    { label: "格 0–7", cells: Array.from(mem.cells.slice(0, 8)) },
+    { label: "格 8–15", cells: Array.from(mem.cells.slice(8, 16)) },
+  ];
+  const pos = a => [Math.floor(a / 8), a % 8];
+  const where = a => (mem.map ? mem.map(a) : a);
+  return {
+    size: mem.size,
+    write(a, v) {
+      mem.write(a, v);
+      frame(emit, {
+        rows: rows(),
+        marks: { fault: marks, active: [pos(a)] },
+        side: [
+          { label: "CPU 要寫的位址", value: a },
+          { label: "實際寫到的格", value: where(a) },
+        ],
+        caption: `寫 ${v} 到位址 ${a}${where(a) !== a ? `（實際寫到第 ${where(a)} 格！）` : ""}`,
+      });
+    },
+    read(a) {
+      const v = mem.read(a);
+      frame(emit, {
+        rows: rows(),
+        marks: { fault: marks, active: [pos(a)] },
+        side: [
+          { label: "CPU 要讀的位址", value: a },
+          { label: "讀到", value: v },
+        ],
+        caption: `讀位址 ${a}，讀到 ${v}`,
+      });
+      return v;
+    },
+  };
 }
 
 function checkerboard(mem) {
@@ -133,6 +178,7 @@ export default {
   solutions: [
     {
       id: "fill",
+      classes: ["B"],
       name: "全寫 0 讀 0 再全寫 1 讀 1",
       desc: "{⇑(w0);⇑(r0);⇑(w1);⇑(r1)}：整區填同一個值再讀回。",
       catches: "單元卡住；讀到下拉 0 這類「沒有對到格」的情況。",
@@ -140,6 +186,7 @@ export default {
     },
     {
       id: "checker",
+      classes: ["B"],
       name: "棋盤格",
       desc: "偶數位址寫 0、奇數位址寫 1，讀回後再反相一次。",
       catches: "最低位址線 A0 的故障；相鄰格短路。",
@@ -147,6 +194,7 @@ export default {
     },
     {
       id: "matsPlus",
+      classes: ["B", "C"],
       name: "MATS+",
       desc: "{⇕(w0);⇑(r0,w1);⇓(r1,w0)}。",
       catches: "所有位址解碼故障（升序和降序各走一次）。",
@@ -154,24 +202,61 @@ export default {
     },
     {
       id: "marchCminus",
+      classes: ["B", "C"],
       name: "March C−",
       desc: "{⇕(w0);⇑(r0,w1);⇑(r1,w0);⇓(r0,w1);⇓(r1,w0);⇕(r0)}。",
       catches: "所有位址解碼與位址線故障，也涵蓋耦合故障。",
       misses: "測試期間以外的暫時性問題；只在測試涵蓋的範圍內有效。",
     },
   ],
-  simulate({ fault, solution, rng, onsetMs, params, log }) {
-    const { mem, text } = sample(fault.id, rng);
+  simulate({ fault, solution, rng, onsetMs, params, log, emit }) {
+    const { mem, text, cells } = sample(fault.id, rng);
     log(`故障：${text}。`);
-    const m = PROCEDURES[solution.id](mem);
+    faultEvent(emit, `故障：${text}。`);
+    const marks = (cells ?? []).map(c => [Math.floor(c / 8), c % 8]);
+    if (emit)
+      frame(emit, {
+        rows: [
+          { label: "格 0–7", cells: Array.from(mem.cells.slice(0, 8)) },
+          { label: "格 8–15", cells: Array.from(mem.cells.slice(8, 16)) },
+        ],
+        marks: { fault: marks },
+        caption: `故障：${text}${marks.length ? "（橘框是受影響的格）" : ""}。接下來跑「${solution.name}」。`,
+        tone: "warn",
+      });
+    const m = PROCEDURES[solution.id](emit ? traced(mem, emit, marks) : mem);
     const at = nextRunAt(onsetMs, params.periodMs);
     if (m) {
-      log(
-        `t=${at} ms 測試在位址 ${m.address} 讀到 ${m.actual}、應為 ${m.expected} → 偵測。`
-      );
+      const t = `t=${at} ms 測試在位址 ${m.address} 讀到 ${m.actual}、應為 ${m.expected} → 偵測。`;
+      log(t);
+      if (emit)
+        frame(emit, {
+          rows: [
+            { label: "格 0–7", cells: Array.from(mem.cells.slice(0, 8)) },
+            { label: "格 8–15", cells: Array.from(mem.cells.slice(8, 16)) },
+          ],
+          marks: {
+            fault: marks,
+            bad: [[Math.floor(m.address / 8), m.address % 8]],
+          },
+          caption: `位址 ${m.address} 應為 ${m.expected}，讀到 ${m.actual} → 偵測！`,
+          tone: "bad",
+        });
       return { detected: true, latencyMs: at - onsetMs };
     }
-    log(`t=${at} ms 測試跑完，每次讀回都和預期相同 → 沒有偵測。`);
+    const t = `t=${at} ms 測試跑完，每次讀回都和預期相同 → 沒有偵測。`;
+    log(t);
+    if (emit)
+      frame(emit, {
+        rows: [
+          { label: "格 0–7", cells: Array.from(mem.cells.slice(0, 8)) },
+          { label: "格 8–15", cells: Array.from(mem.cells.slice(8, 16)) },
+        ],
+        marks: { fault: marks },
+        caption:
+          "測試跑完，每次讀回都和預期相同：重疊的位址剛好存著一樣的值，看不出來，沒有偵測。",
+        tone: "miss",
+      });
     return { detected: false };
   },
 };

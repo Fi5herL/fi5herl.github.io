@@ -1,5 +1,6 @@
 // 3 時脈：主時脈 8 MHz，用獨立的參考時基交叉計數。
 import { nextRunAt } from "../schedule.js";
+import { timeline, fault as faultEvent } from "../anim.js";
 
 const F_MAIN = 8_000_000;
 
@@ -69,6 +70,7 @@ export default {
   solutions: [
     {
       id: "rc",
+      classes: ["B", "C"],
       name: "與內部 RC 交叉計數",
       desc: "用內部 RC 計時 10 ms，期間數主時脈脈波，容差 ±10%（要吃下 RC 本身的誤差）。",
       catches: "停止、倍頻、減半、超過容差的大幅漂移。",
@@ -76,13 +78,14 @@ export default {
     },
     {
       id: "mains",
+      classes: ["B", "C"],
       name: "與市電頻率交叉計數",
       desc: "用市電一個週期（20 ms）計時，市電很準，容差可設 ±2%。",
       catches: "停止、倍頻、減半、超過 2% 的漂移，也不受內部共因影響。",
       misses: "抖動；沒有接市電的產品用不了；市電本身頻率異常時要另外處理。",
     },
   ],
-  simulate({ fault, solution, rng, onsetMs, params, log }) {
+  simulate({ fault, solution, rng, onsetMs, params, log, emit }) {
     const rcErr = 1 + (rng.next() * 2 - 1) * 0.03;
     const mainsErr = 1 + (rng.next() * 2 - 1) * 0.004;
     let fMain = F_MAIN;
@@ -123,19 +126,76 @@ export default {
     const dev = (counted - expected) / expected;
     const at = nextRunAt(onsetMs, windowMs) + windowMs;
     const pct = (dev * 100).toFixed(2);
+    faultEvent(emit, `t=${onsetMs} ms ${fault.desc}`);
+    const draw = text => {
+      if (!emit) return;
+      // 畫面上每個時間窗畫 16 個脈波（實際是幾萬個），疏密代表頻率
+      const t0 = at - 3 * windowMs;
+      const marks = [
+        {
+          t: onsetMs,
+          lane: 0,
+          label: "故障",
+          tone: "bad",
+          caption: `t=${onsetMs} ms 故障發生：${fault.desc}`,
+        },
+      ];
+      const base = windowMs / 16;
+      let t = t0;
+      while (t < at) {
+        const after = t >= onsetMs;
+        let step = base;
+        if (after) {
+          if (fMain === 0) break;
+          step = base * (F_MAIN / fMain);
+          if (fault.id === "jitter") step *= 1 + (rng.next() * 2 - 1) * 0.4;
+        }
+        marks.push({
+          t: Math.round(t * 10) / 10,
+          lane: 0,
+          label: "",
+          tone: after ? "warn" : "info",
+        });
+        t += step;
+      }
+      for (let k = t0; k <= at; k += windowMs) {
+        const len = k >= onsetMs ? windowMs / refScale : windowMs;
+        marks.push({ t: k, lane: 1, label: "開始", tone: "info" });
+        if (k + len <= at + 0.01)
+          marks.push({ t: k + len, lane: 1, label: "結束", tone: "info" });
+      }
+      marks.push({
+        t: at,
+        lane: 2,
+        label: Math.abs(dev) > tol ? "抓到" : "沒抓到",
+        tone: Math.abs(dev) > tol ? "bad" : "miss",
+        caption: text,
+      });
+      timeline(emit, {
+        t0,
+        t1: at + 1,
+        onset: onsetMs,
+        lanes: [
+          "主時脈（示意疏密）",
+          solution.id === "rc" ? "內部 RC 時間窗" : "市電週期時間窗",
+          "計數比對",
+        ],
+        marks,
+      });
+    };
     if (fault.id === "stop")
       log(
         "主時脈停止時程式也會停；實務上要靠獨立 RC 驅動的看門狗或硬體時脈監控把它攔下來。"
       );
     if (Math.abs(dev) > tol) {
-      log(
-        `t=${at} ms 數到 ${counted} 個脈波，期望 ${expected}（偏差 ${pct}%，容差 ±${tol * 100}%）→ 偵測。`
-      );
+      const text = `t=${at} ms 數到 ${counted} 個脈波，期望 ${expected}（偏差 ${pct}%，容差 ±${tol * 100}%）→ 偵測。`;
+      log(text);
+      draw(text);
       return { detected: true, latencyMs: at - onsetMs };
     }
-    log(
-      `t=${at} ms 數到 ${counted} 個脈波，期望 ${expected}（偏差 ${pct}%），在容差 ±${tol * 100}% 內 → 沒有偵測。`
-    );
+    const text = `t=${at} ms 數到 ${counted} 個脈波，期望 ${expected}（偏差 ${pct}%），在容差 ±${tol * 100}% 內 → 沒有偵測。`;
+    log(text);
+    draw(text);
     return { detected: false };
   },
 };

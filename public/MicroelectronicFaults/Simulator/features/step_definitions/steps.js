@@ -309,7 +309,9 @@ Then(/^動畫中應有一格提到「(.+)」$/, function (text) {
     this.anim.events.some(
       e =>
         (e.caption ?? "").includes(text) ||
-        (e.marks ?? []).some(m => (m.caption ?? "").includes(text))
+        (Array.isArray(e.marks) ? e.marks : []).some(m =>
+          (m.caption ?? "").includes(text)
+        )
     ),
     `動畫沒有提到「${text}」`
   );

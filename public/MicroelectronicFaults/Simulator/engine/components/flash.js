@@ -1,6 +1,7 @@
 // 4.1 不變記憶體（Flash/ROM）：分段計算檢查碼，一整輪算完再和參考值比對。
 import { sum8, xor8, crc16ccitt, crc32, hex } from "../crc.js";
 import { scanDetectTime } from "../schedule.js";
+import { frame, fault as faultEvent } from "../anim.js";
 
 const CHECKS = {
   sum8: { fn: sum8, digits: 2 },
@@ -139,6 +140,7 @@ export default {
   solutions: [
     {
       id: "sum8",
+      classes: ["B"],
       name: "8 位元加總檢查碼",
       desc: "所有位元組相加取低 8 位。",
       catches: "所有單一位元錯誤（Class B 的要求）。",
@@ -146,6 +148,7 @@ export default {
     },
     {
       id: "xor8",
+      classes: ["B"],
       name: "8 位元 XOR 檢查碼",
       desc: "所有位元組做 XOR。",
       catches: "所有單一位元錯誤。",
@@ -153,6 +156,7 @@ export default {
     },
     {
       id: "crc16",
+      classes: ["B", "C"],
       name: "CRC-16",
       desc: "CRC-16/CCITT。",
       catches: "所有單一、兩個位元錯誤、16 位元以內的突發錯誤、位元組互換。",
@@ -160,6 +164,7 @@ export default {
     },
     {
       id: "crc32",
+      classes: ["B", "C"],
       name: "CRC-32",
       desc: "IEEE 802.3 CRC-32。",
       catches:
@@ -168,13 +173,79 @@ export default {
         "參考值本身和程式一起損毀、或參考值存放位置錯誤時；檢查碼不能取代寫入保護。",
     },
   ],
-  simulate({ fault, solution, rng, onsetMs, params, log }) {
+  simulate({ fault, solution, rng, onsetMs, params, log, emit }) {
     const img = rng.bytes(params.flashBytes);
     const check = CHECKS[solution.id];
     const ref = check.fn(img);
     const { bad, touched, text } = corrupt(fault.id, img, rng);
     const got = check.fn(bad);
     log(`損毀內容：${text}。`);
+    if (emit) {
+      const per = 8;
+      const nRows = Math.ceil(params.flashBytes / per);
+      const touchedRows = new Set(touched.map(i => Math.floor(i / per)));
+      const shown = [...Array(nRows).keys()].filter(
+        r => nRows <= 16 || r < 2 || touchedRows.has(r)
+      );
+      const hx = v => v.toString(16).toUpperCase().padStart(2, "0");
+      const rowsOf = data =>
+        shown.map(r => ({
+          label: `0x${(r * per).toString(16).toUpperCase().padStart(3, "0")}`,
+          cells: data.slice(r * per, r * per + per).map(hx),
+        }));
+      const badMarks = touched.map(i => [
+        shown.indexOf(Math.floor(i / per)),
+        i % per,
+      ]);
+      const refSide = {
+        label: "出廠時存的參考值",
+        value: hex(ref, check.digits),
+      };
+      frame(emit, {
+        rows: rowsOf(img),
+        side: [refSide],
+        caption: `Flash 程式區（${params.flashBytes} 位元組${nRows > 16 ? "，只顯示部分列" : ""}）。出廠時算好 ${solution.name} 參考值存起來。`,
+      });
+      faultEvent(emit, `損毀：${text}`);
+      frame(emit, {
+        rows: rowsOf(bad),
+        marks: { bad: badMarks },
+        side: [refSide],
+        caption: `故障發生：${text}（紅色）。程式照樣在跑，檢查碼要等掃完一整輪才比對。`,
+        tone: "warn",
+      });
+      const slices = Math.ceil(params.flashBytes / params.sliceBytes);
+      for (let k = 0; k < slices; k++) {
+        const end = Math.min(params.flashBytes, (k + 1) * params.sliceBytes);
+        const activeRows = shown
+          .map((r, i) =>
+            r * per >= k * params.sliceBytes && r * per < end ? i : -1
+          )
+          .filter(i => i >= 0);
+        frame(emit, {
+          rows: rowsOf(bad),
+          marks: { bad: badMarks, activeRows },
+          side: [
+            refSide,
+            {
+              label: `算到第 ${k + 1}/${slices} 段`,
+              value: hex(check.fn(bad.slice(0, end)), check.digits),
+            },
+          ],
+          caption: `每 ${params.slicePeriodMs} ms 算一段（${params.sliceBytes} 位元組），累加到目前的檢查碼。`,
+        });
+      }
+      frame(emit, {
+        rows: rowsOf(bad),
+        marks: { bad: badMarks },
+        side: [refSide, { label: "這一輪算出", value: hex(got, check.digits) }],
+        caption:
+          got === ref
+            ? `一整輪算完：${hex(got, check.digits)} 和參考值 ${hex(ref, check.digits)} 一樣！損毀被這種檢查碼抵銷掉了，沒有偵測。`
+            : `一整輪算完：${hex(got, check.digits)} 和參考值 ${hex(ref, check.digits)} 不同 → 偵測！`,
+        tone: got === ref ? "miss" : "bad",
+      });
+    }
     if (got === ref) {
       log(
         `重新計算得到 ${hex(got, check.digits)}，和參考值 ${hex(ref, check.digits)} 相同 → 沒有偵測。`

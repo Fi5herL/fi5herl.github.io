@@ -1,6 +1,7 @@
 // 1.1 CPU 暫存器：8 個 8 位元通用暫存器（R0–R7）。
 import { nextRunAt } from "../schedule.js";
 import { hex } from "../crc.js";
+import { bitsOf, frame, fault as faultEvent } from "../anim.js";
 
 const REGS = 8;
 
@@ -52,18 +53,20 @@ function describe(f) {
 }
 
 const TESTS = {
-  fillEach(rf, check) {
+  fillEach(rf, check, setNote) {
     for (let r = 0; r < REGS; r++) {
       for (const p of [0x55, 0xaa]) {
         rf.write(r, p);
+        setNote(`R${r} 寫 ${hex(p)} 後馬上`);
         if (check(r, p)) return true;
       }
     }
     return false;
   },
-  fillAll(rf, check) {
+  fillAll(rf, check, setNote) {
     for (const p of [0x55, 0xaa]) {
       for (let r = 0; r < REGS; r++) rf.write(r, p);
+      setNote(`全部寫 ${hex(p)} 後，`);
       for (let r = 0; r < REGS; r++) if (check(r, p)) return true;
     }
     return false;
@@ -121,6 +124,7 @@ export default {
   solutions: [
     {
       id: "fillEach",
+      classes: ["B"],
       name: "逐一寫讀 0x55/0xAA",
       desc: "每個暫存器寫 0x55 立刻讀回，再寫 0xAA 讀回。",
       catches: "每個位元都寫過 0 和 1，所有單一位元卡住都抓得到。",
@@ -129,6 +133,7 @@ export default {
     },
     {
       id: "fillAll",
+      classes: ["B"],
       name: "全部寫 0x55 再全部讀，換 0xAA",
       desc: "所有暫存器同時填同一個圖樣再讀回。",
       catches: "單一位元卡住；不同位元位置（奇偶不同）之間的橋接。",
@@ -137,27 +142,64 @@ export default {
     },
     {
       id: "walk",
+      classes: ["B", "C"],
       name: "暫存器檔 Walking 1/0",
       desc: "其他暫存器放 0x00（或 0xFF）背景，目標暫存器走一個 1（或 0），每一步讀回全部暫存器。",
       catches: "單一位元卡住，以及任意兩個暫存器位元之間的橋接。",
       misses: "測試時間較長（8×8×2 步）；唯讀位和特殊暫存器仍要另外處理。",
     },
   ],
-  simulate({ fault, solution, rng, onsetMs, params, log }) {
+  simulate({ fault, solution, rng, onsetMs, params, log, emit }) {
     const f = sampleFault(fault.id, rng);
     const rf = createRegisterFile(f, rng.bytes(REGS));
+    const marksFault =
+      f.type === "bridge"
+        ? [
+            [f.a.reg, 7 - f.a.bit],
+            [f.b.reg, 7 - f.b.bit],
+          ]
+        : [[f.reg, 7 - f.bit]];
+    const view = () =>
+      Array.from({ length: REGS }, (_, r) => ({
+        label: `R${r}`,
+        cells: bitsOf(rf.read(r)),
+      }));
+    frame(emit, {
+      rows: view(),
+      caption: "暫存器裡放著應用程式正在用的值（這是 CPU 讀出來看到的內容）。",
+    });
     log(`故障位置：${describe(f)}。`);
+    faultEvent(emit, `故障位置：${describe(f)}（橘框）。`);
+    frame(emit, {
+      rows: view(),
+      marks: { fault: marksFault },
+      caption: `故障發生：${describe(f)}。自測開始。`,
+    });
     let first = null;
-    const check = (r, expected) => {
+    let note = "";
+    const check = (r, expected, quiet = false) => {
       const actual = rf.read(r);
-      if (actual !== expected) {
-        first = { r, expected, actual };
-        return true;
+      const ok = actual === expected;
+      if (!ok) first = { r, expected, actual };
+      if (emit && (!quiet || !ok)) {
+        const bad = bitsOf(actual)
+          .map((b, c) => (b !== bitsOf(expected)[c] ? [r, c] : null))
+          .filter(Boolean);
+        frame(emit, {
+          rows: view(),
+          marks: { fault: marksFault, activeRows: [r], bad },
+          side: [
+            { label: "應讀到", value: hex(expected) },
+            { label: "實際讀到", value: hex(actual) },
+          ],
+          caption: `${note}讀 R${r}：應為 ${hex(expected)}，讀到 ${hex(actual)} ${ok ? "✓" : "✗ 不一樣！"}`,
+          tone: ok ? "info" : "bad",
+        });
       }
-      return false;
+      return !ok;
     };
     const runAt = nextRunAt(onsetMs, params.periodMs);
-    const detected = TESTS[solution.id](rf, check);
+    const detected = TESTS[solution.id](rf, check, n => (note = n));
     if (detected) {
       log(
         `t=${runAt} ms 自測讀 R${first.r} 得到 ${hex(first.actual)}，應為 ${hex(first.expected)} → 偵測。`
@@ -165,6 +207,12 @@ export default {
       return { detected: true, latencyMs: runAt - onsetMs };
     }
     log(`t=${runAt} ms 自測跑完，每次讀回都和預期相同 → 沒有偵測。`);
+    frame(emit, {
+      rows: view(),
+      marks: { fault: marksFault },
+      caption: "自測跑完，每次讀回都和預期相同：故障藏起來了，沒有被抓到。",
+      tone: "miss",
+    });
     return { detected: false };
   },
 };

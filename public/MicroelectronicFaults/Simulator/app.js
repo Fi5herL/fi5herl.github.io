@@ -15,6 +15,7 @@ import {
   RAM_FAULT_CLASSES,
   RAM_FAULT_LABELS,
 } from "./engine/index.js";
+import { mountPlayer, stopPlayer } from "./player.js";
 
 const FEATURES = [
   "01_catalog.feature",
@@ -25,6 +26,8 @@ const FEATURES = [
   "06_datapath_comm.feature",
   "07_io_analog_monitor.feature",
   "08_timeline.feature",
+  "09_animation.feature",
+  "10_class_b_c.feature",
 ];
 
 const state = {
@@ -32,6 +35,8 @@ const state = {
   componentId: "4.2",
   faultId: null,
   pickedSolution: null,
+  animSolution: null,
+  cls: "B",
   params: {},
   frtMs: 100,
   trials: 200,
@@ -69,10 +74,15 @@ function readHash() {
   if (["faults", "march", "spec"].includes(p.get("tab")))
     state.tab = p.get("tab");
   if (p.get("c") && getComponent(p.get("c"))) state.componentId = p.get("c");
+  if (["B", "C"].includes(p.get("class"))) state.cls = p.get("class");
 }
 
 function writeHash() {
-  const p = new URLSearchParams({ tab: state.tab, c: state.componentId });
+  const p = new URLSearchParams({
+    tab: state.tab,
+    c: state.componentId,
+    class: state.cls,
+  });
   history.replaceState(null, "", `#${p}`);
 }
 
@@ -84,6 +94,7 @@ function selectComponent(id) {
   state.componentId = id;
   state.faultId = null;
   state.pickedSolution = null;
+  state.animSolution = null;
   state.params = {};
   if (state.tab !== "faults") switchTab("faults");
   else {
@@ -130,16 +141,44 @@ function renderSidebar() {
   );
 }
 
+const classFaults = c => c.faults.filter(f => f.classes.includes(state.cls));
+const accepted = s => s.classes.includes(state.cls);
+
+function setClass(k) {
+  state.cls = k;
+  const c = component();
+  if (!classFaults(c).some(f => f.id === state.faultId)) state.faultId = null;
+  renderFaults();
+  writeHash();
+}
+
 function componentHeader(c) {
   return h(
     "div",
     { class: "card comp-head" },
+    h("p", { class: "muted small" }, "IEC/UL 60730-1 H.11.12 · Table H.1"),
     h("h2", {}, `${c.id}　${c.name}`),
     h(
       "div",
-      { class: "chips" },
-      h("span", { class: "chip chip-b" }, `Class B：${c.classB}`),
-      h("span", { class: "chip chip-b" }, `Class C：${c.classC}`)
+      { class: "class-switch", role: "group", "aria-label": "軟體等級" },
+      ["B", "C"].map(k =>
+        h(
+          "button",
+          {
+            type: "button",
+            "data-class": k,
+            "aria-pressed": state.cls === k ? "true" : "false",
+            onclick: () => setClass(k),
+          },
+          `Class ${k}`
+        )
+      )
+    ),
+    h(
+      "p",
+      { class: "small" },
+      h("b", {}, `Class ${state.cls} 要涵蓋的故障：`),
+      state.cls === "B" ? c.classB : c.classC
     ),
     h("p", { class: "muted small" }, c.model)
   );
@@ -148,7 +187,25 @@ function componentHeader(c) {
 // ---------- 組件故障：覆蓋矩陣＋詳細結果 ----------
 function renderFaults() {
   const c = component();
-  if (!state.faultId) state.faultId = c.faults[0].id;
+  stopPlayer();
+  const list = classFaults(c);
+  if (!list.length) {
+    $("#tab-faults").replaceChildren(
+      componentHeader(c),
+      h(
+        "div",
+        { class: "card" },
+        h(
+          "p",
+          {},
+          `Table H.1 對「${c.name}」在 Class ${state.cls} 沒有要求。`,
+          state.cls === "B" ? "切到 Class C 看它要涵蓋的故障。" : ""
+        )
+      )
+    );
+    return;
+  }
+  if (!state.faultId) state.faultId = list[0].id;
   const params = { ...defaultParams(c), ...state.params };
   const field = (label, value, onValue, key) =>
     h(
@@ -182,10 +239,12 @@ function renderFaults() {
     )
   );
   const matrixBox = h("div", { class: "card", id: "matrixBox" });
+  const anim = h("div", { class: "card", id: "anim" });
   const results = h("div", { id: "results" });
   $("#tab-faults").replaceChildren(
     componentHeader(c),
     matrixBox,
+    anim,
     results,
     paramBox
   );
@@ -194,6 +253,7 @@ function renderFaults() {
 
 function refresh() {
   fillMatrix();
+  fillAnim();
   fillResults();
 }
 
@@ -207,8 +267,60 @@ function cellClass(r) {
 function pickFault(faultId, solutionId = null) {
   state.faultId = faultId;
   state.pickedSolution = solutionId;
+  if (solutionId) state.animSolution = solutionId;
   refresh();
-  $("#results").scrollIntoView?.({ behavior: "smooth", block: "start" });
+  $("#anim").scrollIntoView?.({ behavior: "smooth", block: "start" });
+}
+
+// 動畫比較小的參數，讓畫面放得下（Flash 只畫 32 位元組）
+const ANIM_PARAMS = { 4.1: { flashBytes: 32, sliceBytes: 8 } };
+
+function fillAnim() {
+  const c = component();
+  const fault = c.faults.find(f => f.id === state.faultId);
+  if (!c.solutions.some(s => s.id === state.animSolution))
+    state.animSolution = (c.solutions.find(accepted) ?? c.solutions[0]).id;
+  const sol = c.solutions.find(s => s.id === state.animSolution);
+  const run = simulate(c.id, fault.id, sol.id, {
+    seed: state.seed,
+    params: { ...state.params, ...(ANIM_PARAMS[c.id] ?? {}) },
+    trace: true,
+  });
+  const host = h("div");
+  $("#anim").replaceChildren(
+    h("h3", {}, `動畫：「${fault.name}」遇上「${sol.name}」`),
+    h(
+      "p",
+      { class: "hint" },
+      "點下面換解法，看同一個故障被不同手法抓到或漏掉。"
+    ),
+    h(
+      "div",
+      { class: "pills" },
+      c.solutions.map(s =>
+        h(
+          "button",
+          {
+            type: "button",
+            "data-solution": s.id,
+            "aria-pressed": s.id === sol.id ? "true" : "false",
+            title: accepted(s)
+              ? `Class ${state.cls} 可接受的手法`
+              : `不在 Class ${state.cls} 可接受的手法內`,
+            onclick: () => {
+              state.animSolution = s.id;
+              state.pickedSolution = s.id;
+              fillAnim();
+              fillResults();
+            },
+          },
+          accepted(s) ? s.name : `${s.name}（非 ${state.cls} 級）`
+        )
+      )
+    ),
+    host
+  );
+  mountPlayer(host, run.events);
 }
 
 function fillMatrix() {
@@ -219,7 +331,7 @@ function fillMatrix() {
     params: state.params,
   });
   $("#matrixBox").replaceChildren(
-    h("h3", {}, "所有故障 × 所有解法的偵測率"),
+    h("h3", {}, `Class ${state.cls} 要求的故障 × 各解法的偵測率`),
     h(
       "p",
       { class: "hint" },
@@ -238,34 +350,53 @@ function fillMatrix() {
             "tr",
             {},
             h("th", {}, "故障 ＼ 解法"),
-            m.solutions.map(s => h("th", {}, s.name))
+            m.solutions.map(s => {
+              const ok = accepted(c.solutions.find(x => x.id === s.id));
+              return h(
+                "th",
+                {
+                  class: ok ? "" : "sol-off",
+                  title: ok ? "" : `不在 Class ${state.cls} 可接受的手法內`,
+                },
+                s.name,
+                ok
+                  ? null
+                  : h("div", { class: "muted small" }, `非 ${state.cls} 級手法`)
+              );
+            })
           )
         ),
         h(
           "tbody",
           {},
-          m.faults.map(f =>
-            h(
-              "tr",
-              { class: f.id === state.faultId ? "current" : "" },
+          m.faults
+            .filter(f => classFaults(c).some(x => x.id === f.id))
+            .map(f =>
               h(
-                "th",
-                { onclick: () => pickFault(f.id) },
-                f.name,
-                f.kind === "transient"
-                  ? h("span", { class: "chip chip-t" }, "暫時性")
-                  : null
-              ),
-              m.solutions.map(s => {
-                const r = m.cells[f.id][s.id];
-                return h(
-                  "td",
-                  { class: cellClass(r), onclick: () => pickFault(f.id, s.id) },
-                  r.applicable ? pct(r.detectionRate) : "不適用"
-                );
-              })
+                "tr",
+                { class: f.id === state.faultId ? "current" : "" },
+                h(
+                  "th",
+                  { onclick: () => pickFault(f.id) },
+                  f.name,
+                  f.kind === "transient"
+                    ? h("span", { class: "chip chip-t" }, "暫時性")
+                    : null
+                ),
+                m.solutions.map(s => {
+                  const r = m.cells[f.id][s.id];
+                  const ok = accepted(c.solutions.find(x => x.id === s.id));
+                  return h(
+                    "td",
+                    {
+                      class: cellClass(r) + (ok ? "" : " cell-off"),
+                      onclick: () => pickFault(f.id, s.id),
+                    },
+                    r.applicable ? pct(r.detectionRate) : "不適用"
+                  );
+                })
+              )
             )
-          )
         )
       )
     )
@@ -339,6 +470,18 @@ function fillResults() {
           : "—"
       ),
       h("td", {}, r.applicable ? pct(r.withinFrtRate) : "—"),
+      h(
+        "td",
+        {},
+        s.classes.length ? `Class ${s.classes.join("、")}` : "都不算",
+        accepted(s)
+          ? null
+          : h(
+              "div",
+              { class: "muted small" },
+              `不是 Class ${state.cls} 可接受的手法`
+            )
+      ),
       h("td", {}, verdict(r, state.frtMs))
     );
   });
@@ -374,6 +517,7 @@ function fillResults() {
               h("th", {}, "偵測率"),
               h("th", {}, "偵測時間 ms（最短/平均/最長）"),
               h("th", {}, `${state.frtMs} ms 內偵測`),
+              h("th", {}, "可接受等級"),
               h("th", {}, "判讀")
             )
           ),
@@ -765,7 +909,21 @@ async function renderSpec() {
       h(
         "ol",
         {},
-        h("li", {}, "選一個 Table H.1 組件（手機在上方的下拉選單）。"),
+        h(
+          "li",
+          {},
+          "選一個 Table H.1 組件（手機在上方的下拉選單），再選 Class B 或 Class C。"
+        ),
+        h(
+          "li",
+          {},
+          "矩陣只列出那一級要求的故障；不是那一級可接受的手法會變淡，但仍可比較。"
+        ),
+        h(
+          "li",
+          {},
+          "點故障或格子，動畫會演出故障在記憶體、時脈、封包或訊號上的樣子，以及檢查手法一步步怎麼抓到它、或為什麼漏掉。動畫的每一步都來自同一次模擬。"
+        ),
         h(
           "li",
           {},
@@ -789,7 +947,7 @@ async function renderSpec() {
         h(
           "li",
           {},
-          "Class B／C 故障模型欄位是依標準內容整理的摘要，請以你手上的 IEC/UL 60730-1 版本核對。"
+          "Class B／C 故障模型欄位，以及每個解法屬於哪一級可接受的手法，是依我對 H.11.12 Table H.1 的理解整理，請以你手上的 IEC/UL 60730-1 版本核對。"
         ),
         h(
           "li",
@@ -842,6 +1000,7 @@ async function renderSpec() {
 function switchTab(tab) {
   state.tab = tab;
   clearInterval(playTimer);
+  stopPlayer();
   for (const b of document.querySelectorAll(".tabs button"))
     b.setAttribute("aria-selected", b.dataset.tab === tab ? "true" : "false");
   for (const p of document.querySelectorAll(".panel"))

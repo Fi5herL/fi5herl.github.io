@@ -1,3 +1,5 @@
+import { timeline, fault as faultEvent } from "../anim.js";
+
 // 6.3 外部通訊時序：每 10 ms 一包，帶 4 位元序號（0–15 循環）。
 
 function arrivals(faultId, onsetMs, horizon, period) {
@@ -90,6 +92,7 @@ export default {
   solutions: [
     {
       id: "timeout",
+      classes: ["B"],
       name: "逾時監控",
       desc: "超過逾時時間沒有收到新封包就判定異常。",
       catches: "傳送端停止、長時間延遲。",
@@ -97,6 +100,7 @@ export default {
     },
     {
       id: "seq",
+      classes: ["B"],
       name: "序號檢查",
       desc: "每包序號必須是上一包加 1。",
       catches: "遺失、重複、亂序。",
@@ -105,6 +109,7 @@ export default {
     },
     {
       id: "both",
+      classes: ["B", "C"],
       name: "逾時＋序號",
       desc: "兩者一起用。",
       catches: "本模型所有時序故障。",
@@ -112,36 +117,81 @@ export default {
         "逾時設太長時偵測變慢；序號位元太少時，遺失剛好 16 的倍數包會看不出來。",
     },
   ],
-  simulate({ fault, solution, onsetMs, params, log }) {
+  simulate({ fault, solution, onsetMs, params, log, emit }) {
     const horizon = onsetMs + params.horizonMs;
     const list = arrivals(fault.id, onsetMs, horizon, params.periodMs);
     const useTimeout = solution.id !== "seq";
     const useSeq = solution.id !== "timeout";
+    faultEvent(emit, `t=${onsetMs} ms ${fault.desc}`);
+    const finish = (detectAt, text) => {
+      if (!emit) return;
+      const t0 = Math.max(0, onsetMs - 30);
+      const t1 = detectAt !== null ? detectAt + 10 : onsetMs + 90;
+      const marks = [
+        {
+          t: onsetMs,
+          lane: 0,
+          label: "故障",
+          tone: "bad",
+          caption: `t=${onsetMs} ms 故障發生：${fault.desc}`,
+        },
+      ];
+      for (let k = 0; k * params.periodMs <= t1; k++) {
+        const t = k * params.periodMs;
+        const stopped = fault.id === "stop" && t >= onsetMs;
+        if (!stopped)
+          marks.push({ t, lane: 0, label: `#${k % 16}`, tone: "info" });
+      }
+      for (const p of list)
+        marks.push({
+          t: p.t,
+          lane: 1,
+          label: `#${p.seq}`,
+          tone: p.t >= onsetMs ? "warn" : "info",
+          caption: `t=${p.t} ms 收到序號 ${p.seq}`,
+        });
+      marks.push(
+        detectAt !== null
+          ? { t: detectAt, lane: 2, label: "抓到", tone: "bad", caption: text }
+          : { t: t1, lane: 2, label: "沒抓到", tone: "miss", caption: text }
+      );
+      timeline(emit, {
+        t0,
+        t1,
+        onset: onsetMs,
+        lanes: ["傳送端（序號）", "接收端（序號）", solution.name],
+        marks,
+      });
+    };
     let last = null;
     for (const p of list) {
       if (last && useTimeout && p.t - last.t > params.timeoutMs) {
         const at = last.t + params.timeoutMs + 1;
         if (at >= onsetMs) {
-          log(
-            `t=${at} ms 超過 ${params.timeoutMs} ms 沒有收到封包 → 逾時偵測。`
-          );
+          const text = `t=${at} ms 超過 ${params.timeoutMs} ms 沒有收到封包 → 逾時偵測。`;
+          log(text);
+          finish(at, text);
           return { detected: true, latencyMs: at - onsetMs };
         }
       }
       if (last && useSeq && p.seq !== (last.seq + 1) % 16) {
-        log(
-          `t=${p.t} ms 收到序號 ${p.seq}，上一包是 ${last.seq} → 序號錯誤偵測。`
-        );
+        const text = `t=${p.t} ms 收到序號 ${p.seq}，上一包是 ${last.seq} → 序號錯誤偵測。`;
+        log(text);
+        finish(p.t, text);
         return { detected: true, latencyMs: p.t - onsetMs };
       }
       last = p;
     }
     if (last && useTimeout && horizon - last.t > params.timeoutMs) {
       const at = last.t + params.timeoutMs + 1;
-      log(`t=${at} ms 超過 ${params.timeoutMs} ms 沒有收到封包 → 逾時偵測。`);
+      const text = `t=${at} ms 超過 ${params.timeoutMs} ms 沒有收到封包 → 逾時偵測。`;
+      log(text);
+      finish(at, text);
       return { detected: true, latencyMs: at - onsetMs };
     }
-    log("收包間隔都在逾時內、序號也都連續 → 沒有偵測。");
+    const text = "收包間隔都在逾時內、序號也都連續 → 沒有偵測。";
+    log(text);
+    finish(null, text);
     return { detected: false };
   },
 };

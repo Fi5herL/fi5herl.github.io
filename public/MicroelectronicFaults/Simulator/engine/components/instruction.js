@@ -1,6 +1,7 @@
 // 1.2 指令解碼與執行：8 位元 ALU。
 import { nextRunAt } from "../schedule.js";
 import { hex } from "../crc.js";
+import { bitsOf, frame, fault as faultEvent } from "../anim.js";
 
 const OPS = ["ADD", "SUB", "AND", "OR", "XOR", "SHL", "CMP"];
 
@@ -127,6 +128,7 @@ export default {
   solutions: [
     {
       id: "istSubset",
+      classes: ["C"],
       name: "部分指令自測（ADD/SUB/CMP）",
       desc: "只用 3 個指令、各 1 組測試向量跟黃金值比對。",
       catches: "測到的指令整個算錯、被解碼成行為明顯不同的指令。",
@@ -134,6 +136,7 @@ export default {
     },
     {
       id: "istFull",
+      classes: ["C"],
       name: "全指令自測",
       desc: "每個指令用 8 組向量（含 0xFF+0x01 這類會產生全部進位的值）比對。",
       catches: "這個 ALU 模型裡的所有解碼、執行與旗標故障。",
@@ -142,6 +145,7 @@ export default {
     },
     {
       id: "lockstep",
+      classes: ["C"],
       name: "雙核鎖步比對",
       desc: "兩個核心同時執行同一段程式，每個指令的結果和旗標都比對。",
       catches:
@@ -150,22 +154,73 @@ export default {
         "兩核同時出現的共因故障；應用程式從沒用到的指令要等真的用到才會發現。",
     },
   ],
-  simulate({ fault, solution, rng, onsetMs, params, log }) {
+  simulate({ fault, solution, rng, onsetMs, params, log, emit }) {
     const f = sampleFault(fault.id, rng);
     log(`故障內容：${describe(f)}。`);
+    faultEvent(emit, `故障內容：${describe(f)}。`);
+    const show = (op, a, b, good, bad, caption, tone) => {
+      const res = x => (x.r === null ? Array(8).fill("—") : bitsOf(x.r));
+      const diff = [];
+      if (good.r !== null && bad.r !== null)
+        bitsOf(good.r).forEach(
+          (v, c) => v !== bitsOf(bad.r)[c] && diff.push([3, c])
+        );
+      frame(emit, {
+        rows: [
+          { label: "運算元 A", cells: bitsOf(a) },
+          { label: "運算元 B", cells: bitsOf(b) },
+          {
+            label: solution.id === "lockstep" ? "核心 1" : "黃金值",
+            cells: res(good),
+          },
+          {
+            label: solution.id === "lockstep" ? "核心 2" : "實際結果",
+            cells: res(bad),
+          },
+        ],
+        marks: { bad: diff },
+        side: [
+          { label: "指令", value: op },
+          { label: "Z / C（應為）", value: `${good.z} / ${good.c}` },
+          { label: "Z / C（實際）", value: `${bad.z} / ${bad.c}` },
+        ],
+        caption,
+        tone,
+      });
+    };
     if (solution.id === "lockstep") {
+      let n = 0;
       for (let t = onsetMs; t < onsetMs + params.horizonMs; t++) {
         const op = rng.pick(OPS);
         const a = rng.chance(0.3) ? rng.int(0, 15) : rng.int(0, 255);
         const b = rng.chance(0.3) ? rng.int(0, 15) : rng.int(0, 255);
         const good = exec(op, a, b, null);
         const bad = exec(op, a, b, f);
+        n++;
         if (!same(good, bad)) {
+          show(
+            op,
+            a,
+            b,
+            good,
+            bad,
+            `第 ${n} 個指令 ${op}：兩個核心的結果不同 → 偵測！`,
+            "bad"
+          );
           log(
             `t=${t} ms ${op} ${hex(a)},${hex(b)}：兩核結果不同（Z=${good.z}/${bad.z}，值 ${good.r === null ? "—" : hex(good.r)}/${bad.r === null ? "—" : hex(bad.r)}）→ 偵測。`
           );
           return { detected: true, latencyMs: t - onsetMs };
         }
+        if (n <= 12)
+          show(
+            op,
+            a,
+            b,
+            good,
+            bad,
+            `第 ${n} 個指令 ${op} ${hex(a)},${hex(b)}：兩核一致。這個故障還沒被這組運算元觸發。`
+          );
       }
       log(`觀察 ${params.horizonMs} ms 內兩核結果一直相同 → 沒有偵測。`);
       return { detected: false };
@@ -176,11 +231,28 @@ export default {
       const good = exec(op, a, b, null);
       const bad = exec(op, a, b, f);
       if (!same(good, bad)) {
+        show(
+          op,
+          a,
+          b,
+          good,
+          bad,
+          `自測 ${op} ${hex(a)},${hex(b)}：和黃金值不同 → 偵測！`,
+          "bad"
+        );
         log(
           `t=${runAt} ms 自測 ${op} ${hex(a)},${hex(b)} 與黃金值不同 → 偵測。`
         );
         return { detected: true, latencyMs: runAt - onsetMs };
       }
+      show(
+        op,
+        a,
+        b,
+        good,
+        bad,
+        `自測 ${op} ${hex(a)},${hex(b)}：和黃金值相同 ✓`
+      );
     }
     log(`t=${runAt} ms 自測 ${list.length} 組向量全部通過 → 沒有偵測。`);
     return { detected: false };

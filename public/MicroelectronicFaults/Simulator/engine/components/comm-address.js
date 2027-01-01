@@ -1,6 +1,7 @@
 // 6.2 外部通訊定址：感測節點 1 每 10 ms 送資料給控制器節點 3，節點 2 也在同一條匯流排上。
 import { crc8, hex } from "../crc.js";
 import { nextRunAt } from "../schedule.js";
+import { frame, fault as faultEvent } from "../anim.js";
 
 const SCENARIO = {
   dstBit: {
@@ -61,6 +62,7 @@ export default {
   solutions: [
     {
       id: "crcData",
+      classes: [],
       name: "CRC 只算資料欄位",
       desc: "CRC 只保護資料，不含來源與目的。",
       catches: "資料欄位的錯誤。",
@@ -68,6 +70,7 @@ export default {
     },
     {
       id: "crcAll",
+      classes: ["B"],
       name: "CRC 含位址欄位",
       desc: "CRC 把來源、目的和資料一起算。",
       catches: "位址欄位在傳輸中被改掉。",
@@ -75,6 +78,7 @@ export default {
     },
     {
       id: "idCheck",
+      classes: ["B", "C"],
       name: "接收端核對來源與目的",
       desc: "軟體檢查目的是不是自己、來源是不是這種訊息應有的節點。",
       catches: "送錯對象、位址過濾失效、來源不對。",
@@ -82,13 +86,14 @@ export default {
     },
     {
       id: "idCrc",
+      classes: ["B", "C"],
       name: "核對來源目的＋CRC 含位址",
       desc: "兩者一起用。",
       catches: "本模型所有定址故障。",
       misses: "已經通過 CRC 的合法框若內容過時，要靠 6.3 的序號與逾時。",
     },
   ],
-  simulate({ fault, solution, rng, onsetMs, params, log }) {
+  simulate({ fault, solution, rng, onsetMs, params, log, emit }) {
     const s = SCENARIO[fault.id];
     const data = rng.bytes(4);
     const sent = { src: s.frame.src, dst: s.sentDst };
@@ -99,6 +104,41 @@ export default {
     const rx = s.frame;
     const at = nextRunAt(onsetMs, params.periodMs);
     log(`t=${at} ms ${s.text}。`);
+    faultEvent(emit, `${s.text}。`);
+    const hx = v => v.toString(16).toUpperCase().padStart(2, "0");
+    const rowOf = (label, fr) => ({
+      label,
+      cells: [
+        `來源 ${fr.src}`,
+        `目的 ${fr.dst}`,
+        ...data.map(hx),
+        `CRC ${hx(crcSent)}`,
+      ],
+    });
+    frame(emit, {
+      rows: [rowOf("送出的框", sent)],
+      side: [
+        {
+          label: "CRC 涵蓋",
+          value:
+            solution.id === "crcData"
+              ? "只有資料"
+              : solution.id === "idCheck"
+                ? "（不用 CRC 檢查）"
+                : "來源＋目的＋資料",
+        },
+      ],
+      caption: `節點 ${sent.src} 送出給節點 ${sent.dst} 的框。`,
+    });
+    const changed = [];
+    if (rx.src !== sent.src) changed.push([1, 0]);
+    if (rx.dst !== sent.dst) changed.push([1, 1]);
+    frame(emit, {
+      rows: [rowOf("送出的框", sent), rowOf(`節點 ${s.receiver} 收到`, rx)],
+      marks: { bad: changed, activeRows: [1] },
+      caption: `${s.text}。`,
+      tone: "warn",
+    });
     const reasons = [];
     if (solution.id === "crcAll" || solution.id === "idCrc") {
       const c = crc8([rx.src, rx.dst, ...data]);
@@ -111,6 +151,15 @@ export default {
       if (rx.src !== s.expectSrc)
         reasons.push(`來源 ${rx.src} 不是預期的節點 ${s.expectSrc}`);
     }
+    frame(emit, {
+      rows: [rowOf(`節點 ${s.receiver} 收到`, rx)],
+      marks: { activeRows: [0] },
+      side: [{ label: "檢查結果", value: reasons.length ? "不通過" : "通過" }],
+      caption: reasons.length
+        ? `節點 ${s.receiver} 檢查：${reasons.join("；")} → 偵測並丟棄。`
+        : `節點 ${s.receiver} 的檢查全部通過，把這個框當成給自己的正確資料 → 沒有偵測。`,
+      tone: reasons.length ? "bad" : "miss",
+    });
     if (reasons.length) {
       log(`節點 ${s.receiver} 檢查：${reasons.join("；")} → 偵測並丟棄。`);
       return { detected: true, latencyMs: at - onsetMs };

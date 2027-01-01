@@ -1,3 +1,5 @@
+import { timeline, fault as faultEvent } from "../anim.js";
+
 // 7.1 數位 I/O：輸出腳位經驅動器推動繼電器線圈；門開關由兩個輸入腳位讀取。
 
 export default {
@@ -46,6 +48,7 @@ export default {
   solutions: [
     {
       id: "pinReadback",
+      classes: ["B"],
       name: "腳位回讀（驅動器前）",
       desc: "讀回 MCU 輸出腳位，和命令比對。",
       appliesTo: ["outHigh", "outLow", "loadOpen"],
@@ -54,6 +57,7 @@ export default {
     },
     {
       id: "loadSense",
+      classes: ["B", "C"],
       name: "負載電流偵測",
       desc: "量線圈電流，命令開時要有電流、關時要沒有。",
       appliesTo: ["outHigh", "outLow", "loadOpen"],
@@ -62,6 +66,7 @@ export default {
     },
     {
       id: "dualInput",
+      classes: ["B", "C"],
       name: "雙輸入比對",
       desc: "同一個開關接兩個輸入，兩者要一致。",
       appliesTo: ["inStuck"],
@@ -70,6 +75,7 @@ export default {
     },
     {
       id: "plausibility",
+      classes: ["B"],
       name: "合理性檢查",
       desc: "依運轉階段判斷：門開關在一段時間內必須有變化。",
       appliesTo: ["inStuck"],
@@ -77,7 +83,7 @@ export default {
       misses: "偵測比較慢；在允許不變的階段看不到。",
     },
   ],
-  simulate({ fault, solution, rng, onsetMs, params, log }) {
+  simulate({ fault, solution, rng, onsetMs, params, log, emit }) {
     if (!solution.appliesTo.includes(fault.id)) {
       log(
         `「${solution.name}」只看${fault.id === "inStuck" ? "輸出" : "輸入"}，不適用於這個故障。`
@@ -85,6 +91,70 @@ export default {
       return { applicable: false };
     }
     const stuck = rng.int(0, 1);
+    faultEvent(emit, `t=${onsetMs} ms ${fault.desc}`);
+    const signals = t => {
+      const on = t >= onsetMs;
+      const cmd = Math.floor(t / 100) % 2;
+      let pin = cmd;
+      if (on && fault.id === "outHigh") pin = 1;
+      if (on && fault.id === "outLow") pin = 0;
+      const current = on && fault.id === "loadOpen" ? 0 : pin;
+      const actual = Math.floor(t / 200) % 2;
+      return {
+        cmd,
+        pin,
+        current,
+        inA: on && fault.id === "inStuck" ? stuck : actual,
+        inB: actual,
+      };
+    };
+    const finish = (detectAt, text) => {
+      if (!emit) return;
+      const t0 = Math.max(0, onsetMs - 150);
+      const t1 = detectAt !== null ? detectAt + 60 : onsetMs + 450;
+      const keys =
+        fault.id === "inStuck" ? ["inA", "inB"] : ["cmd", "pin", "current"];
+      const names = {
+        cmd: "軟體命令",
+        pin: "MCU 腳位",
+        current: "線圈電流",
+        inA: "輸入 A",
+        inB: "輸入 B",
+      };
+      const series = keys.map((k, lane) => ({
+        lane,
+        step: true,
+        min: 0,
+        max: 1,
+        points: Array.from(
+          { length: Math.floor((t1 - t0) / 5) + 1 },
+          (_, i) => {
+            const t = t0 + i * 5;
+            return [t, signals(t)[k]];
+          }
+        ),
+      }));
+      const lane = keys.length;
+      timeline(emit, {
+        t0,
+        t1,
+        onset: onsetMs,
+        lanes: [...keys.map(k => names[k]), solution.name],
+        series,
+        marks: [
+          {
+            t: onsetMs,
+            lane: 0,
+            label: "故障",
+            tone: "bad",
+            caption: `t=${onsetMs} ms 故障發生：${fault.desc}`,
+          },
+          detectAt !== null
+            ? { t: detectAt, lane, label: "抓到", tone: "bad", caption: text }
+            : { t: t1, lane, label: "沒抓到", tone: "miss", caption: text },
+        ],
+      });
+    };
     let lastChange = onsetMs;
     let lastSeen = null;
     for (let t = onsetMs; t <= onsetMs + params.horizonMs; t++) {
@@ -114,11 +184,16 @@ export default {
       }
       if (msg) {
         log(`t=${t} ms ${msg} → 偵測。`);
+        finish(t, `t=${t} ms ${msg} → 偵測。`);
         return { detected: true, latencyMs: t - onsetMs };
       }
     }
     log(
       `觀察 ${params.horizonMs} ms，這個解法量到的訊號都和預期一致 → 沒有偵測。`
+    );
+    finish(
+      null,
+      "這個解法量到的訊號都和預期一致：它量的那一點看不到這個故障，沒有偵測。"
     );
     return { detected: false };
   },

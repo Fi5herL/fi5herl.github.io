@@ -1,6 +1,7 @@
 // 6.1 外部通訊資料：每 10 ms 一包，錯誤會落在整個框（資料加檢查碼）上。
 import { parity8, sum8, crc8, crc16ccitt, crc32 } from "../crc.js";
 import { nextRunAt } from "../schedule.js";
+import { frame, fault as faultEvent } from "../anim.js";
 
 // 線路上先送最高位元（和 CRC 的位元順序一致）
 const toBits = bytes =>
@@ -140,6 +141,7 @@ export default {
   solutions: [
     {
       id: "parity",
+      classes: [],
       name: "每位元組同位",
       desc: "每個位元組加一個同位位元（漢明距離 2）。",
       catches: "單一位元錯誤；落在不同位元組的多個錯誤。",
@@ -147,6 +149,7 @@ export default {
     },
     {
       id: "sum8",
+      classes: [],
       name: "8 位元加總",
       desc: "資料相加取低 8 位附在後面。",
       catches: "單一位元錯誤。",
@@ -155,6 +158,7 @@ export default {
     },
     {
       id: "crc8",
+      classes: ["B"],
       name: "CRC-8",
       desc: "多項式 0x07。",
       catches: "單一位元、8 位元以內突發錯誤。",
@@ -162,6 +166,7 @@ export default {
     },
     {
       id: "crc16",
+      classes: ["B", "C"],
       name: "CRC-16",
       desc: "CRC-16/CCITT，短封包可達漢明距離 4。",
       catches: "單一、兩個位元、16 位元以內突發錯誤。",
@@ -169,6 +174,7 @@ export default {
     },
     {
       id: "crc32",
+      classes: ["B", "C"],
       name: "CRC-32",
       desc: "IEEE 802.3。",
       catches: "單一、兩個、三個位元、32 位元以內突發錯誤。",
@@ -176,19 +182,70 @@ export default {
     },
     {
       id: "repeat",
+      classes: ["B", "C"],
       name: "同一包傳兩次比對",
       desc: "同一份資料連續送兩次，接收端比對。",
       catches: "只影響其中一份的錯誤。",
       misses: "兩份被同樣改掉（共因，例如傳送端的緩衝區本身就錯）；頻寬加倍。",
     },
   ],
-  simulate({ fault, solution, rng, onsetMs, params, log }) {
+  simulate({ fault, solution, rng, onsetMs, params, log, emit }) {
     const scheme = SCHEMES[solution.id];
     const payload = rng.bytes(params.payloadBytes);
     const bits = scheme.encode(payload);
     const { out, text } = corrupt(fault.id, bits, rng);
     const at = nextRunAt(onsetMs, params.packetPeriodMs);
     log(`t=${at} ms 這一包框長 ${bits.length} 位元，${text}。`);
+    const passed = out.every((b, i) => b === bits[i]) || scheme.check(out);
+    if (emit) {
+      const W = solution.id === "parity" ? 18 : 16;
+      const rowsOf = arr => {
+        const rows = [];
+        for (let i = 0; i < arr.length; i += W)
+          rows.push({
+            label: `位元 ${i}–${Math.min(arr.length, i + W) - 1}`,
+            cells: arr.slice(i, i + W),
+          });
+        return rows;
+      };
+      const flips = [];
+      out.forEach(
+        (b, i) => b !== bits[i] && flips.push([Math.floor(i / W), i % W])
+      );
+      const checkMarks = [];
+      if (solution.id !== "parity" && solution.id !== "repeat")
+        for (let i = params.payloadBytes * 8; i < bits.length; i++)
+          checkMarks.push([Math.floor(i / W), i % W]);
+      frame(emit, {
+        rows: rowsOf(bits),
+        marks: { fault: checkMarks },
+        side: [
+          { label: "保護方式", value: solution.name },
+          { label: "框長", value: `${bits.length} 位元` },
+        ],
+        caption:
+          solution.id === "parity"
+            ? "傳送端：每 8 個資料位元後面加 1 個同位位元，整框送上線路。"
+            : solution.id === "repeat"
+              ? "傳送端：同一份資料連送兩次。"
+              : `傳送端：資料後面附上 ${solution.name}（橘框），整框送上線路。`,
+      });
+      faultEvent(emit, `線路出錯：${text}`);
+      frame(emit, {
+        rows: rowsOf(out),
+        marks: { fault: checkMarks, bad: flips },
+        caption: `線路上：${text}（紅色是被改掉的位元）。`,
+        tone: "warn",
+      });
+      frame(emit, {
+        rows: rowsOf(out),
+        marks: { fault: checkMarks, bad: flips },
+        caption: passed
+          ? "接收端重新檢查：結果竟然對得上！錯誤資料被當成正確資料使用，沒有偵測。"
+          : "接收端重新檢查：對不上 → 偵測，丟掉這一包。",
+        tone: passed ? "miss" : "bad",
+      });
+    }
     if (out.every((b, i) => b === bits[i])) {
       log("錯誤剛好互相抵銷，框內容沒變。");
       return { detected: false };

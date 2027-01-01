@@ -1,3 +1,5 @@
+import { frame, fault as faultEvent } from "../anim.js";
+
 // 9 客製晶片（ASIC、FPGA、閘陣列）。
 
 export default {
@@ -24,6 +26,7 @@ export default {
   solutions: [
     {
       id: "ownDiag",
+      classes: ["B", "C"],
       name: "晶片內建診斷",
       desc: "依該晶片的安全手冊或 FMEDA 宣告的診斷。",
       catches: "依晶片設計而定。",
@@ -32,13 +35,14 @@ export default {
     },
     {
       id: "extPlaus",
+      classes: ["B"],
       name: "外部合理性比對",
       desc: "MCU 另外量測晶片輸出，和命令值比較，偏差超過 10% 判定異常。",
       catches: "超過容差的輸出偏差。",
       misses: "容差內的偏差；晶片內部尚未反映到輸出的故障。",
     },
   ],
-  simulate({ solution, rng, onsetMs, params, log }) {
+  simulate({ solution, rng, onsetMs, params, log, emit }) {
     if (solution.id === "ownDiag") {
       log("客製晶片的內部診斷要依該晶片的設計與安全文件評估，模擬器無法代替。");
       return { applicable: false };
@@ -46,6 +50,20 @@ export default {
     const dev = rng.next() * 0.3;
     const at = Math.ceil(onsetMs / params.checkPeriodMs) * params.checkPeriodMs;
     log(`輸出偏離命令值 ${(dev * 100).toFixed(1)}%。`);
+    faultEvent(emit, `輸出偏離命令值 ${(dev * 100).toFixed(1)}%。`);
+    const caught = dev > params.tolPct / 100;
+    frame(emit, {
+      rows: [
+        { label: "命令電流", cells: ["100%"] },
+        { label: "晶片實際輸出", cells: [`${(100 + dev * 100).toFixed(1)}%`] },
+        { label: "容許範圍", cells: [`±${params.tolPct}%`] },
+      ],
+      marks: { bad: caught ? [[1, 0]] : [] },
+      caption: caught
+        ? `外部量到偏差 ${(dev * 100).toFixed(1)}%，超過 ±${params.tolPct}% → 偵測。`
+        : `偏差 ${(dev * 100).toFixed(1)}% 還在 ±${params.tolPct}% 內，看不出來 → 沒有偵測。`,
+      tone: caught ? "bad" : "miss",
+    });
     if (dev > params.tolPct / 100) {
       log(`t=${at} ms 外部量測偏差超過 ${params.tolPct}% → 偵測。`);
       return { detected: true, latencyMs: at - onsetMs };

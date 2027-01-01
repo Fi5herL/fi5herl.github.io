@@ -24,3 +24,4 @@ export {
   defaultParams,
 } from "./catalog.js";
 export { simulate, evaluate, coverageMatrix } from "./evaluate.js";
+export { bitsOf } from "./anim.js";

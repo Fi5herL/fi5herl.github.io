@@ -23,6 +23,8 @@ export function simulate(componentRef, faultRef, solutionRef, options = {}) {
   const log = [
     `t=${onsetMs} ms 注入${fault.kind === "transient" ? "暫時性" : "永久性"}故障「${fault.name}」，解法「${solution.name}」。`,
   ];
+  // 動畫腳本：只有要求 trace 時才收集，平常不花額外時間
+  const events = options.trace ? [] : null;
   const out = component.simulate({
     component,
     fault,
@@ -31,9 +33,10 @@ export function simulate(componentRef, faultRef, solutionRef, options = {}) {
     onsetMs,
     params,
     log: line => log.push(line),
+    emit: events ? e => events.push(e) : null,
   });
   const applicable = out.applicable !== false;
-  return {
+  const result = {
     applicable,
     detected: applicable && out.detected === true,
     latencyMs: applicable && out.detected ? out.latencyMs : null,
@@ -41,6 +44,55 @@ export function simulate(componentRef, faultRef, solutionRef, options = {}) {
     onsetMs,
     log,
   };
+  if (events) {
+    if (!events.some(e => e.type === "fault"))
+      events.unshift({ type: "fault", caption: log[0] });
+    if (!events.some(e => e.type === "frame" || e.type === "timeline"))
+      events.push({
+        type: "frame",
+        scene: "grid",
+        rows: [],
+        caption: log.slice(1).join(" "),
+      });
+    events.push({
+      type: "result",
+      applicable,
+      detected: result.detected,
+      latencyMs: result.latencyMs,
+      caption: log.at(-1),
+    });
+    result.events = compressFrames(events);
+  }
+  return result;
+}
+
+// 動畫格數太多時，保留開頭、結尾與出錯的格，中間略過
+function compressFrames(events, head = 30, tail = 40) {
+  const frames = events.filter(e => e.type === "frame");
+  if (frames.length <= head + tail + 10) return events;
+  const keep = new Set([
+    ...frames.slice(0, head),
+    ...frames.slice(-tail),
+    ...frames.filter(f => f.tone === "bad"),
+  ]);
+  const out = [];
+  let skipped = 0;
+  for (const e of events) {
+    if (e.type === "frame" && !keep.has(e)) {
+      skipped++;
+      continue;
+    }
+    if (skipped && e.type === "frame") {
+      out.push({
+        ...e,
+        caption: `（中間略過 ${skipped} 步）${e.caption ?? ""}`,
+      });
+      skipped = 0;
+      continue;
+    }
+    out.push(e);
+  }
+  return out;
 }
 
 const round1 = x => Math.round(x * 10) / 10;
