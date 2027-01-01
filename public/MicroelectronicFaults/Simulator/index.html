@@ -21,24 +21,24 @@
         <p>IEC/UL 60730-1 Annex H · Table H.1 全組件故障與解法</p>
       </div>
       <nav class="tabs" role="tablist" aria-label="功能">
-        <button role="tab" data-tab="experiment">故障實驗</button>
-        <button role="tab" data-tab="matrix">覆蓋矩陣</button>
+        <button role="tab" data-tab="faults">組件故障</button>
         <button role="tab" data-tab="march">RAM March 實驗室</button>
-        <button role="tab" data-tab="spec">行為規格</button>
-        <button role="tab" data-tab="about">說明</button>
+        <button role="tab" data-tab="spec">說明與規格</button>
       </nav>
     </header>
     <div class="layout">
       <aside class="sidebar" aria-label="Table H.1 組件">
         <h2>Table H.1 組件</h2>
+        <label class="picker">
+          組件
+          <select id="componentSelect"></select>
+        </label>
         <ul id="componentList"></ul>
       </aside>
       <main id="main">
-        <section id="tab-experiment" class="panel" role="tabpanel"></section>
-        <section id="tab-matrix" class="panel" role="tabpanel"></section>
+        <section id="tab-faults" class="panel" role="tabpanel"></section>
         <section id="tab-march" class="panel" role="tabpanel"></section>
         <section id="tab-spec" class="panel" role="tabpanel"></section>
-        <section id="tab-about" class="panel" role="tabpanel"></section>
       </main>
     </div>
     <noscript>這個模擬器需要啟用 JavaScript。</noscript>

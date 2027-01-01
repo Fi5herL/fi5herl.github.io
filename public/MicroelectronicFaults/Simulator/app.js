@@ -28,10 +28,10 @@ const FEATURES = [
 ];
 
 const state = {
-  tab: "experiment",
+  tab: "faults",
   componentId: "4.2",
   faultId: null,
-  solutionIds: null,
+  pickedSolution: null,
   params: {},
   frtMs: 100,
   trials: 200,
@@ -66,7 +66,8 @@ function bar(rate) {
 
 function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
-  if (p.get("tab")) state.tab = p.get("tab");
+  if (["faults", "march", "spec"].includes(p.get("tab")))
+    state.tab = p.get("tab");
   if (p.get("c") && getComponent(p.get("c"))) state.componentId = p.get("c");
 }
 
@@ -82,14 +83,17 @@ function component() {
 function selectComponent(id) {
   state.componentId = id;
   state.faultId = null;
-  state.solutionIds = null;
+  state.pickedSolution = null;
   state.params = {};
-  renderSidebar();
-  renderTab();
-  writeHash();
+  if (state.tab !== "faults") switchTab("faults");
+  else {
+    renderSidebar();
+    renderFaults();
+    writeHash();
+  }
 }
 
-// ---------- 側欄 ----------
+// ---------- 側欄與手機下拉選單 ----------
 function renderSidebar() {
   const list = $("#componentList");
   list.replaceChildren();
@@ -115,6 +119,15 @@ function renderSidebar() {
       )
     );
   }
+  $("#componentSelect").replaceChildren(
+    ...components.map(c =>
+      h(
+        "option",
+        { value: c.id, selected: c.id === state.componentId },
+        `${c.id} ${c.name}`
+      )
+    )
+  );
 }
 
 function componentHeader(c) {
@@ -132,88 +145,12 @@ function componentHeader(c) {
   );
 }
 
-// ---------- 故障實驗 ----------
-function renderExperiment() {
+// ---------- 組件故障：覆蓋矩陣＋詳細結果 ----------
+function renderFaults() {
   const c = component();
-  const panel = $("#tab-experiment");
   if (!state.faultId) state.faultId = c.faults[0].id;
-  if (!state.solutionIds) state.solutionIds = c.solutions.map(s => s.id);
   const params = { ...defaultParams(c), ...state.params };
-
-  const faultCards = c.faults.map(f =>
-    h(
-      "label",
-      { class: "option" },
-      h("input", {
-        type: "radio",
-        name: "fault",
-        value: f.id,
-        checked: f.id === state.faultId,
-        onchange: () => (state.faultId = f.id),
-      }),
-      h(
-        "div",
-        {},
-        h("div", { class: "title" }, f.name),
-        h(
-          "div",
-          { class: "chips" },
-          h(
-            "span",
-            { class: f.kind === "transient" ? "chip chip-t" : "chip" },
-            f.kind === "transient" ? "暫時性" : "永久性"
-          ),
-          h("span", { class: "chip" }, `Class ${f.classes.join("/")}`)
-        ),
-        h("div", { class: "desc" }, f.desc)
-      )
-    )
-  );
-
-  const solutionCards = c.solutions.map(s =>
-    h(
-      "label",
-      { class: "option" },
-      h("input", {
-        type: "checkbox",
-        value: s.id,
-        checked: state.solutionIds.includes(s.id),
-        onchange: e => {
-          const set = new Set(state.solutionIds);
-          if (e.target.checked) set.add(s.id);
-          else set.delete(s.id);
-          state.solutionIds = c.solutions
-            .map(x => x.id)
-            .filter(id => set.has(id));
-        },
-      }),
-      h(
-        "div",
-        {},
-        h("div", { class: "title" }, s.name),
-        h("div", { class: "desc" }, s.desc)
-      )
-    )
-  );
-
-  const paramFields = (c.params ?? []).map(p =>
-    h(
-      "label",
-      { class: "field" },
-      p.label,
-      h("input", {
-        type: "number",
-        min: "1",
-        value: params[p.key],
-        onchange: e => (state.params[p.key] = Number(e.target.value)),
-      })
-    )
-  );
-  const commonFields = [
-    ["故障反應時間 ms", "frtMs"],
-    ["隨機試驗次數", "trials"],
-    ["亂數種子", "seed"],
-  ].map(([label, key]) =>
+  const field = (label, value, onValue, key) =>
     h(
       "label",
       { class: "field" },
@@ -221,47 +158,117 @@ function renderExperiment() {
       h("input", {
         type: "number",
         min: "1",
-        value: state[key],
-        onchange: e => (state[key] = Number(e.target.value)),
+        value,
+        "data-param": key,
+        onchange: e => {
+          onValue(Number(e.target.value));
+          refresh();
+        },
       })
+    );
+  const paramBox = h(
+    "details",
+    { class: "card params-box" },
+    h("summary", {}, "調整參數（改了會自動重算）"),
+    h(
+      "div",
+      { class: "params" },
+      (c.params ?? []).map(p =>
+        field(p.label, params[p.key], v => (state.params[p.key] = v), p.key)
+      ),
+      field("故障反應時間 ms", state.frtMs, v => (state.frtMs = v), "frtMs"),
+      field("隨機試驗次數", state.trials, v => (state.trials = v), "trials"),
+      field("亂數種子", state.seed, v => (state.seed = v), "seed")
     )
   );
-
+  const matrixBox = h("div", { class: "card", id: "matrixBox" });
   const results = h("div", { id: "results" });
-  panel.replaceChildren(
+  $("#tab-faults").replaceChildren(
     componentHeader(c),
+    matrixBox,
+    results,
+    paramBox
+  );
+  refresh();
+}
+
+function refresh() {
+  fillMatrix();
+  fillResults();
+}
+
+function cellClass(r) {
+  if (!r.applicable) return "cell cell-na";
+  if (r.detectionRate === 1) return "cell cell-good";
+  if (r.detectionRate === 0) return "cell cell-bad";
+  return "cell cell-warn";
+}
+
+function pickFault(faultId, solutionId = null) {
+  state.faultId = faultId;
+  state.pickedSolution = solutionId;
+  refresh();
+  $("#results").scrollIntoView?.({ behavior: "smooth", block: "start" });
+}
+
+function fillMatrix() {
+  const c = component();
+  const m = coverageMatrix(c.id, {
+    trials: 100,
+    seed: state.seed,
+    params: state.params,
+  });
+  $("#matrixBox").replaceChildren(
+    h("h3", {}, "所有故障 × 所有解法的偵測率"),
     h(
-      "div",
-      { class: "grid-2" },
-      h("div", { class: "card" }, h("h3", {}, "1. 注入哪一種故障"), faultCards),
-      h(
-        "div",
-        { class: "card" },
-        h("h3", {}, "2. 用哪些解法偵測"),
-        solutionCards
-      )
+      "p",
+      { class: "hint" },
+      "點左邊的故障名稱看每個解法的詳細結果；點一格則只看那個解法的過程。"
     ),
     h(
       "div",
-      { class: "card" },
-      h("h3", {}, "3. 參數"),
-      h("div", { class: "params" }, paramFields, commonFields),
+      { class: "table-wrap" },
       h(
-        "div",
-        { class: "actions" },
+        "table",
+        { class: "matrix" },
         h(
-          "button",
-          { class: "primary", onclick: () => runExperiment(results) },
-          "執行模擬"
+          "thead",
+          {},
+          h(
+            "tr",
+            {},
+            h("th", {}, "故障 ＼ 解法"),
+            m.solutions.map(s => h("th", {}, s.name))
+          )
         ),
         h(
-          "span",
-          { class: "muted small" },
-          "故障在隨機時間、隨機位置發生，每個解法照週期執行；統計多次試驗的偵測率與偵測時間。"
+          "tbody",
+          {},
+          m.faults.map(f =>
+            h(
+              "tr",
+              { class: f.id === state.faultId ? "current" : "" },
+              h(
+                "th",
+                { onclick: () => pickFault(f.id) },
+                f.name,
+                f.kind === "transient"
+                  ? h("span", { class: "chip chip-t" }, "暫時性")
+                  : null
+              ),
+              m.solutions.map(s => {
+                const r = m.cells[f.id][s.id];
+                return h(
+                  "td",
+                  { class: cellClass(r), onclick: () => pickFault(f.id, s.id) },
+                  r.applicable ? pct(r.detectionRate) : "不適用"
+                );
+              })
+            )
+          )
         )
       )
-    ),
-    results
+    )
   );
 }
 
@@ -276,28 +283,24 @@ function verdict(r, frtMs) {
   return h("span", { class: "verdict v-good" }, "✔ 抓得到");
 }
 
-function runExperiment(target) {
+function fillResults() {
   const c = component();
   const fault = c.faults.find(f => f.id === state.faultId);
-  if (!state.solutionIds.length) {
-    target.replaceChildren(h("p", { class: "notice" }, "請至少選一個解法。"));
-    return;
-  }
-  const rows = state.solutionIds.map(sid => {
-    const s = c.solutions.find(x => x.id === sid);
-    const r = evaluate(c.id, fault.id, sid, {
+  const rows = c.solutions.map(s => {
+    const r = evaluate(c.id, fault.id, s.id, {
       trials: state.trials,
       seed: state.seed,
       params: state.params,
       frtMs: state.frtMs,
     });
-    const one = simulate(c.id, fault.id, sid, {
+    const one = simulate(c.id, fault.id, s.id, {
       seed: state.seed,
       params: state.params,
     });
+    const picked = s.id === state.pickedSolution;
     return h(
       "tr",
-      {},
+      { class: picked ? "picked" : "" },
       h(
         "td",
         {},
@@ -313,8 +316,8 @@ function runExperiment(target) {
         ),
         h(
           "details",
-          { class: "log" },
-          h("summary", {}, "看一次試驗的過程"),
+          { class: "log", open: picked },
+          h("summary", {}, "這次試驗的過程"),
           h(
             "ol",
             {},
@@ -339,11 +342,22 @@ function runExperiment(target) {
       h("td", {}, verdict(r, state.frtMs))
     );
   });
-  target.replaceChildren(
+  $("#results").replaceChildren(
     h(
       "div",
       { class: "card" },
-      h("h3", {}, `結果：${fault.name}（${state.trials} 次隨機試驗）`),
+      h("h3", {}, `${fault.name}：各解法的結果（${state.trials} 次隨機試驗）`),
+      h(
+        "div",
+        { class: "chips" },
+        h(
+          "span",
+          { class: fault.kind === "transient" ? "chip chip-t" : "chip" },
+          fault.kind === "transient" ? "暫時性" : "永久性"
+        ),
+        h("span", { class: "chip" }, `Class ${fault.classes.join("/")}`)
+      ),
+      h("p", { class: "muted small" }, fault.desc),
       h(
         "div",
         { class: "table-wrap" },
@@ -370,126 +384,36 @@ function runExperiment(target) {
   );
 }
 
-// ---------- 覆蓋矩陣 ----------
-function renderMatrix() {
-  const c = component();
-  const panel = $("#tab-matrix");
-  const out = h("div");
-  panel.replaceChildren(
-    componentHeader(c),
-    h(
-      "div",
-      { class: "card" },
-      h("h3", {}, "這個組件所有故障 × 所有解法"),
-      h(
-        "p",
-        { class: "muted small" },
-        "每一格是偵測率（100 次隨機試驗，參數用預設值）。點一格會跳到故障實驗，看詳細過程。"
-      ),
-      h(
-        "div",
-        { class: "actions" },
-        h(
-          "button",
-          { class: "primary", onclick: () => fillMatrix(c, out) },
-          "產生覆蓋矩陣"
-        )
-      ),
-      out
-    )
-  );
-  fillMatrix(c, out);
-}
-
-function fillMatrix(c, out) {
-  const m = coverageMatrix(c.id, { trials: 100, seed: state.seed });
-  const cls = r =>
-    !r.applicable
-      ? "cell cell-na"
-      : r.detectionRate === 1
-        ? "cell cell-good"
-        : r.detectionRate === 0
-          ? "cell cell-bad"
-          : "cell cell-warn";
-  out.replaceChildren(
-    h(
-      "div",
-      { class: "table-wrap" },
-      h(
-        "table",
-        { class: "matrix" },
-        h(
-          "thead",
-          {},
-          h(
-            "tr",
-            {},
-            h("th", {}, "故障 ＼ 解法"),
-            m.solutions.map(s => h("th", {}, s.name))
-          )
-        ),
-        h(
-          "tbody",
-          {},
-          m.faults.map(f =>
-            h(
-              "tr",
-              {},
-              h(
-                "th",
-                {},
-                f.name,
-                f.kind === "transient"
-                  ? h("span", { class: "chip chip-t" }, "暫時性")
-                  : null
-              ),
-              m.solutions.map(s => {
-                const r = m.cells[f.id][s.id];
-                return h(
-                  "td",
-                  {
-                    class: cls(r),
-                    title: "看詳細過程",
-                    onclick: () => {
-                      state.faultId = f.id;
-                      state.solutionIds = [s.id];
-                      switchTab("experiment");
-                      runExperiment($("#results"));
-                    },
-                  },
-                  r.applicable ? pct(r.detectionRate) : "不適用"
-                );
-              })
-            )
-          )
-        )
-      )
-    )
-  );
-}
-
 // ---------- RAM March 實驗室 ----------
 const marchState = {
   name: "March C−",
   notation: MARCH_LIBRARY["March C−"],
   n: 8,
+  cls: "SAF",
+  faultIndex: 0,
 };
+let playTimer = null;
 
 function renderMarch() {
-  const panel = $("#tab-march");
   const notation = h("input", {
     type: "text",
     value: marchState.notation,
-    size: "60",
-    onchange: e => (marchState.notation = e.target.value),
+    id: "marchNotation",
+    oninput: e => {
+      marchState.notation = e.target.value;
+      clearTimeout(notation.timer);
+      notation.timer = setTimeout(updateMarch, 400);
+    },
   });
-  const select = h(
+  const algo = h(
     "select",
     {
+      id: "marchAlgo",
       onchange: e => {
         marchState.name = e.target.value;
         marchState.notation = MARCH_LIBRARY[e.target.value];
         notation.value = marchState.notation;
+        updateMarch();
       },
     },
     Object.keys(MARCH_LIBRARY).map(name =>
@@ -498,26 +422,31 @@ function renderMarch() {
   );
   const size = h(
     "select",
-    { onchange: e => (marchState.n = Number(e.target.value)) },
+    {
+      onchange: e => {
+        marchState.n = Number(e.target.value);
+        marchState.faultIndex = 0;
+        updateMarch();
+      },
+    },
     [4, 8, 16].map(n =>
       h("option", { value: n, selected: n === marchState.n }, `${n} 格`)
     )
   );
-  const out = h("div");
-  panel.replaceChildren(
+  $("#tab-march").replaceChildren(
     h(
       "div",
       { class: "card" },
       h("h2", {}, "RAM March 實驗室"),
       h(
         "p",
-        { class: "muted small" },
-        "一次只注入一個故障，跑完整個 March 演算法，第一次讀錯就算偵測。故障全集包含 SAF、TF、AF（沒對到、對到別格、對到兩格）與 CFin、CFid、CFst 的每一種組合。可以直接修改記號測試自己寫的演算法，例如把 March C− 最後的 ⇕(r0) 拿掉看看。"
+        { class: "hint" },
+        "選演算法或直接改記號，覆蓋率會自動重算。一次只注入一個故障，第一次讀錯就算偵測。試試把 March C− 最後的 ⇕(r0) 拿掉。"
       ),
       h(
         "div",
         { class: "params" },
-        h("label", { class: "field" }, "演算法", select),
+        h("label", { class: "field" }, "演算法", algo),
         h("label", { class: "field" }, "記憶體大小", size)
       ),
       h(
@@ -525,23 +454,16 @@ function renderMarch() {
         { class: "field" },
         "March 記號（⇑ ⇓ ⇕ 也可寫成 u d b）",
         notation
-      ),
-      h(
-        "div",
-        { class: "actions" },
-        h(
-          "button",
-          { class: "primary", onclick: () => runMarchLab(out) },
-          "計算覆蓋率"
-        )
       )
     ),
-    out
+    h("div", { id: "marchCoverage" }),
+    h("div", { class: "card", id: "stepCard" })
   );
-  runMarchLab(out);
+  updateMarch();
 }
 
-function runMarchLab(out) {
+function updateMarch() {
+  const out = $("#marchCoverage");
   let cov;
   try {
     parseMarch(marchState.notation);
@@ -552,24 +474,7 @@ function runMarchLab(out) {
     );
     return;
   }
-  const rows = RAM_FAULT_CLASSES.map(cls =>
-    h(
-      "tr",
-      {},
-      h("td", {}, RAM_FAULT_LABELS[cls]),
-      h("td", {}, `${cov[cls].detected} / ${cov[cls].total}`),
-      h("td", {}, pct(cov[cls].rate), bar(cov[cls].rate)),
-      h(
-        "td",
-        { class: "small muted" },
-        cov[cls].missed.slice(0, 4).map(describeRamFault).join("；") +
-          (cov[cls].missed.length > 4
-            ? `……等 ${cov[cls].missed.length} 個`
-            : "")
-      )
-    )
-  );
-  const stepper = h("div");
+  const k = marchOpsPerCell(marchState.notation);
   out.replaceChildren(
     h(
       "div",
@@ -577,7 +482,7 @@ function runMarchLab(out) {
       h(
         "h3",
         {},
-        `每格 ${marchOpsPerCell(marchState.notation)} 次操作（${marchOpsPerCell(marchState.notation)}N），${marchState.n} 格共 ${cov.totalOps} 次`
+        `每格 ${k} 次操作（${k}N），${marchState.n} 格共 ${cov.totalOps} 次`
       ),
       h(
         "div",
@@ -594,72 +499,133 @@ function runMarchLab(out) {
               h("th", {}, "故障類別"),
               h("th", {}, "抓到 / 全部"),
               h("th", {}, "覆蓋率"),
-              h("th", {}, "沒抓到的例子")
+              h("th", {}, "沒抓到的例子（點一下逐步觀察）")
             )
           ),
-          h("tbody", {}, rows)
+          h(
+            "tbody",
+            {},
+            RAM_FAULT_CLASSES.map(cls => {
+              const missed = cov[cls].missed;
+              const universe = faultUniverse(cls, marchState.n);
+              const key = f => JSON.stringify(f);
+              const index = f => universe.findIndex(u => key(u) === key(f));
+              return h(
+                "tr",
+                {},
+                h("td", {}, RAM_FAULT_LABELS[cls]),
+                h("td", {}, `${cov[cls].detected} / ${cov[cls].total}`),
+                h("td", {}, pct(cov[cls].rate), bar(cov[cls].rate)),
+                h(
+                  "td",
+                  { class: "small" },
+                  missed.length === 0
+                    ? h("span", { class: "muted" }, "全部抓到")
+                    : missed.slice(0, 3).map(f =>
+                        h(
+                          "div",
+                          {},
+                          h(
+                            "a",
+                            {
+                              href: "#step",
+                              onclick: e => {
+                                e.preventDefault();
+                                marchState.cls = cls;
+                                marchState.faultIndex = index(f);
+                                renderStepCard();
+                                $("#stepCard").scrollIntoView?.({
+                                  behavior: "smooth",
+                                });
+                              },
+                            },
+                            describeRamFault(f)
+                          )
+                        )
+                      ),
+                  missed.length > 3
+                    ? h("span", { class: "muted" }, `……共 ${missed.length} 個`)
+                    : null
+                )
+              );
+            })
+          )
         )
       )
-    ),
-    h(
-      "div",
-      { class: "card" },
-      h("h3", {}, "逐步觀察一個故障"),
-      faultPicker(stepper),
-      stepper
     )
   );
+  renderStepCard();
 }
 
-function faultPicker(stepper) {
+function renderStepCard() {
+  const card = $("#stepCard");
+  const universe = faultUniverse(marchState.cls, marchState.n);
+  if (marchState.faultIndex >= universe.length) marchState.faultIndex = 0;
   const clsSel = h(
     "select",
-    {},
-    RAM_FAULT_CLASSES.map(c => h("option", { value: c }, RAM_FAULT_LABELS[c]))
-  );
-  const faultSel = h("select");
-  const fill = () => {
-    const list = faultUniverse(clsSel.value, marchState.n);
-    faultSel.replaceChildren(
-      ...list.map((f, i) => h("option", { value: i }, describeRamFault(f)))
-    );
-  };
-  clsSel.addEventListener("change", fill);
-  fill();
-  return h(
-    "div",
-    { class: "params" },
-    h("label", { class: "field" }, "故障類別", clsSel),
-    h("label", { class: "field" }, "故障", faultSel),
-    h(
-      "div",
-      { class: "actions" },
+    {
+      onchange: e => {
+        marchState.cls = e.target.value;
+        marchState.faultIndex = 0;
+        renderStepCard();
+      },
+    },
+    RAM_FAULT_CLASSES.map(c =>
       h(
-        "button",
-        {
-          class: "secondary",
-          onclick: () => {
-            const f = faultUniverse(clsSel.value, marchState.n)[
-              Number(faultSel.value)
-            ];
-            startStepper(stepper, f);
-          },
-        },
-        "開始逐步執行"
+        "option",
+        { value: c, selected: c === marchState.cls },
+        RAM_FAULT_LABELS[c]
       )
     )
   );
+  const faultSel = h(
+    "select",
+    {
+      id: "stepFault",
+      onchange: e => {
+        marchState.faultIndex = Number(e.target.value);
+        renderStepCard();
+      },
+    },
+    universe.map((f, i) =>
+      h(
+        "option",
+        { value: i, selected: i === marchState.faultIndex },
+        describeRamFault(f)
+      )
+    )
+  );
+  const view = h("div");
+  card.replaceChildren(
+    h("h3", {}, "逐步觀察一個故障"),
+    h(
+      "div",
+      { class: "params" },
+      h("label", { class: "field" }, "故障類別", clsSel),
+      h("label", { class: "field" }, "故障", faultSel)
+    ),
+    view
+  );
+  startStepper(view, universe[marchState.faultIndex]);
 }
 
 function faultCells(f) {
-  if (!f) return [];
   if (f.type === "SAF" || f.type === "TF") return [f.cell];
   if (f.type === "AF") return [f.address, f.cell].filter(x => x !== undefined);
   return [f.aggressor, f.victim];
 }
 
-function startStepper(stepper, fault) {
-  const elements = parseMarch(marchState.notation);
+function startStepper(view, fault) {
+  clearInterval(playTimer);
+  let elements;
+  try {
+    elements = parseMarch(marchState.notation);
+  } catch {
+    view.replaceChildren(
+      h("p", { class: "muted small" }, "記號修正後才能逐步觀察。")
+    );
+    return;
+  }
   const ram = createRam(marchState.n, fault);
   const steps = [];
   elements.forEach((el, e) => {
@@ -681,49 +647,53 @@ function startStepper(stepper, fault) {
     }
   });
   const firstError = steps.findIndex(s => s.op === "r" && s.actual !== s.value);
-  let k = 0;
+  let k = firstError < 0 ? 0 : firstError;
   const marked = faultCells(fault);
-  const view = h("div");
+  const body = h("div");
+  const playBtn = h("button", { class: "secondary" }, "▶ 自動播放");
+  const stop = () => {
+    clearInterval(playTimer);
+    playTimer = null;
+    playBtn.textContent = "▶ 自動播放";
+  };
   const draw = () => {
     const s = steps[k];
-    const grid = h(
-      "div",
-      { class: "mem-grid" },
-      s.cells.map((v, i) =>
-        h(
-          "div",
-          {
-            class: [
-              "mem-cell",
-              i === s.addr ? "mem-active" : "",
-              marked.includes(i) ? "mem-fault" : "",
-              k === firstError && i === s.addr ? "mem-error" : "",
-            ].join(" "),
-          },
-          h("small", {}, `#${i}`),
-          v
-        )
-      )
-    );
     const opText =
       s.op === "w"
         ? `寫 ${s.value} 到位址 ${s.addr}`
         : `讀位址 ${s.addr}：期望 ${s.value}、讀到 ${s.actual}${s.actual === s.value ? "" : " ← 偵測！"}`;
-    view.replaceChildren(
+    body.replaceChildren(
       h(
         "p",
         {},
-        `故障：${describeRamFault(fault)}。`,
         firstError < 0
           ? "這個演算法從頭到尾都沒讀錯，抓不到這個故障。"
-          : `第一次讀錯在第 ${firstError + 1} 步。`
+          : `第一次讀錯在第 ${firstError + 1} 步（下面先停在這一步）。`
       ),
       h(
         "p",
         { class: "small" },
         `第 ${k + 1} / ${steps.length} 步，元素 ${s.e + 1}：${opText}`
       ),
-      grid,
+      h(
+        "div",
+        { class: "mem-grid" },
+        s.cells.map((v, i) =>
+          h(
+            "div",
+            {
+              class: [
+                "mem-cell",
+                i === s.addr ? "mem-active" : "",
+                marked.includes(i) ? "mem-fault" : "",
+                k === firstError && i === s.addr ? "mem-error" : "",
+              ].join(" "),
+            },
+            h("small", {}, `#${i}`),
+            v
+          )
+        )
+      ),
       h(
         "p",
         { class: "muted small" },
@@ -735,30 +705,32 @@ function startStepper(stepper, fault) {
     k = Math.max(0, Math.min(steps.length - 1, k + d));
     draw();
   };
-  stepper.replaceChildren(
+  playBtn.addEventListener("click", () => {
+    if (playTimer) return stop();
+    if (k >= steps.length - 1) k = 0;
+    playBtn.textContent = "⏸ 暫停";
+    playTimer = setInterval(() => {
+      if (k >= steps.length - 1) return stop();
+      go(1);
+    }, 300);
+  });
+  view.replaceChildren(
     h(
       "div",
       { class: "actions" },
-      h("button", { class: "secondary", onclick: () => go(-1) }, "上一步"),
-      h("button", { class: "secondary", onclick: () => go(1) }, "下一步"),
       h(
         "button",
-        { class: "secondary", onclick: () => go(marchState.n) },
-        `前進 ${marchState.n} 步`
+        { class: "secondary", onclick: () => (stop(), go(-1)) },
+        "上一步"
       ),
       h(
         "button",
-        {
-          class: "secondary",
-          onclick: () => {
-            k = firstError < 0 ? steps.length - 1 : firstError;
-            draw();
-          },
-        },
-        "跳到第一次讀錯"
-      )
+        { class: "secondary", onclick: () => (stop(), go(1)) },
+        "下一步"
+      ),
+      playBtn
     ),
-    view
+    body
   );
   draw();
 }
@@ -789,69 +761,22 @@ async function renderSpec() {
     h(
       "div",
       { class: "card" },
-      h("h2", {}, "行為規格（Gherkin feature files）"),
-      h(
-        "p",
-        { class: "small" },
-        "這個模擬器用測試驅動開發（TDD）寫成：先寫下面這些情境，再寫程式讓它們通過。每一個情境同時是自動測試，GitHub Actions 每次修改都會重跑。表格裡的數字就是模擬器必須算出的結果，例如 March C− 缺最後一步讀取時，冪等耦合只剩 87.5%。"
-      ),
-      h("p", { class: "muted small" }, "載入中……")
-    )
-  );
-  const blocks = [];
-  for (const file of FEATURES) {
-    try {
-      const res = await fetch(`features/${file}`);
-      if (!res.ok) throw new Error(res.status);
-      const text = await res.text();
-      blocks.push(
-        h(
-          "details",
-          { class: "card" },
-          h("summary", {}, h("b", {}, file)),
-          h("pre", { class: "gherkin", html: highlightGherkin(text) })
-        )
-      );
-    } catch {
-      blocks.push(h("p", { class: "notice" }, `${file} 讀取失敗。`));
-    }
-  }
-  panel.lastChild.lastChild.remove();
-  panel.append(...blocks);
-}
-
-// ---------- 說明 ----------
-function renderAbout() {
-  $("#tab-about").replaceChildren(
-    h(
-      "div",
-      { class: "card" },
       h("h2", {}, "怎麼用"),
       h(
         "ol",
         {},
-        h("li", {}, "左邊選一個 Table H.1 組件。"),
+        h("li", {}, "選一個 Table H.1 組件（手機在上方的下拉選單）。"),
         h(
           "li",
           {},
-          "「故障實驗」選一種故障、勾選要比較的解法，按「執行模擬」。"
+          "矩陣馬上列出每個故障被每個解法抓到的比例；點故障名稱看各解法的偵測時間、故障反應時間內抓到的比例和一次試驗的過程。"
         ),
         h(
           "li",
           {},
-          "看每個解法的偵測率、偵測時間，以及在故障反應時間內抓到的比例；展開「看一次試驗的過程」可以看到故障怎麼發生、解法在哪一刻抓到或為什麼沒抓到。"
+          "「RAM March 實驗室」選演算法或改記號，覆蓋率和逐步觀察會自動更新。"
         ),
-        h("li", {}, "「覆蓋矩陣」一次看完整個組件所有故障與解法的組合。"),
-        h(
-          "li",
-          {},
-          "「RAM March 實驗室」可以輸入任何 March 記號，看它對每一類記憶體故障的覆蓋率，並逐步觀察單一故障。"
-        )
-      ),
-      h(
-        "p",
-        { class: "small" },
-        "網址會記住目前的分頁和組件，可以直接把連結傳給學員。"
+        h("li", {}, "網址會記住目前的組件，可以直接把連結傳給學員。")
       )
     ),
     h(
@@ -869,47 +794,72 @@ function renderAbout() {
         h(
           "li",
           {},
-          "每個組件用一個小型但有實際行為的模型：記憶體真的存放位元、檢查碼真的重算、時脈真的計數。數字是這個模型算出來的，用來說明原理，不是某一顆晶片的實測值。"
+          "每個組件是小型但有實際行為的模型：記憶體真的存放位元、檢查碼真的重算、時脈真的計數。數字用來說明原理，不是某一顆晶片的實測值。"
         ),
         h(
           "li",
           {},
-          "RAM 的 March 覆蓋率用位元導向的單故障模擬，結果和 van de Goor 的理論一致（MATS+ 抓 SAF 與 AF、March X 再加 TF 與 CFin、March C− 抓全部不連結的耦合故障）。字組導向的資料背景、連結故障（linked faults）還沒有做。"
+          "RAM 覆蓋率用位元導向的單故障模擬，結果和 van de Goor 的理論一致；字組導向的資料背景與連結故障還沒有做。"
         ),
         h(
           "li",
           {},
-          "偵測時間假設解法照設定的週期執行、故障在隨機時間發生；分段 March 假設耦合的兩格在同一段。"
+          "偵測時間假設解法照設定週期執行、故障在隨機時間發生；分段 March 假設耦合的兩格在同一段。"
         )
+      )
+    ),
+    h(
+      "div",
+      { class: "card" },
+      h("h2", {}, "行為規格（Gherkin feature files）"),
+      h(
+        "p",
+        { class: "small" },
+        "這個模擬器用測試驅動開發（TDD）寫成：先寫下面這些情境，再寫程式讓它們通過。每一個情境同時是自動測試，GitHub Actions 每次修改都會重跑。"
       )
     )
   );
+  for (const file of FEATURES) {
+    try {
+      const res = await fetch(`features/${file}`);
+      if (!res.ok) throw new Error(res.status);
+      const text = await res.text();
+      panel.append(
+        h(
+          "details",
+          { class: "card" },
+          h("summary", {}, h("b", {}, file)),
+          h("pre", { class: "gherkin", html: highlightGherkin(text) })
+        )
+      );
+    } catch {
+      panel.append(h("p", { class: "notice" }, `${file} 讀取失敗。`));
+    }
+  }
 }
 
 // ---------- 分頁 ----------
 function switchTab(tab) {
   state.tab = tab;
+  clearInterval(playTimer);
   for (const b of document.querySelectorAll(".tabs button"))
     b.setAttribute("aria-selected", b.dataset.tab === tab ? "true" : "false");
   for (const p of document.querySelectorAll(".panel"))
     p.hidden = p.id !== `tab-${tab}`;
-  const noSidebar = tab === "march" || tab === "spec" || tab === "about";
+  const noSidebar = tab !== "faults";
   document.querySelector(".sidebar").hidden = noSidebar;
   document.querySelector(".layout").classList.toggle("no-sidebar", noSidebar);
-  renderTab();
+  renderSidebar();
+  if (tab === "faults") renderFaults();
+  if (tab === "march") renderMarch();
+  if (tab === "spec") renderSpec();
   writeHash();
-}
-
-function renderTab() {
-  if (state.tab === "experiment") renderExperiment();
-  if (state.tab === "matrix") renderMatrix();
-  if (state.tab === "march") renderMarch();
-  if (state.tab === "spec") renderSpec();
-  if (state.tab === "about") renderAbout();
 }
 
 readHash();
 for (const b of document.querySelectorAll(".tabs button"))
   b.addEventListener("click", () => switchTab(b.dataset.tab));
-renderSidebar();
+$("#componentSelect").addEventListener("change", e =>
+  selectComponent(e.target.value)
+);
 switchTab(state.tab);
